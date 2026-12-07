@@ -1455,6 +1455,16 @@ static int test_categories(void)
         bad += check("favourites: ADPCM's in settings byte [15][13] (MIDI LEARN's row 14 untouched), kept with the settings", fok);
     }
 #endif
+    {
+        persist_t p;
+        int fok = favorite_set(ENGI_CPU202, 1, 1) && favorite_has(ENGI_CPU202, 1) &&
+                  (favorites.factory[15][24] & 2u) && !favorite_set(ENGI_CPU202, 3, 1);
+        settings_export(&p);
+        favorites.factory[15][24] = 0;
+        fok &= settings_import(&p, sizeof p) == 1 && favorite_has(ENGI_CPU202, 1);
+        fok &= favorite_set(ENGI_CPU202, 1, 0) && !favorites.factory[15][24];
+        bad += check("favourites: CPU-202's three presets use settings byte [15][24], outside the FX key map", fok);
+    }
     go_page(GR_BROWSE);
     select_engine(0);
     apply_preset(0);                                       /* ANALOG SAW LEAD */
@@ -1475,15 +1485,12 @@ static int test_categories(void)
     bad += check("  the PRESETS knob steps through basses only (every engine), and round", ok && preset_pos(&total) == total - 1u);
     turn(EN_K4, 20);
     bad += check("  .. right to OTHER and no further (no wrap)", list_mode() == LIST_N - 1u && str_eq(list_name(list_mode()), "OTHER"));
-#if !FELUCCA_FM4                                           /* (DIGITAL's presets: OTHER's) */
-    {
-        track_t before = *TSEL;
+{
         ui.msg_t = 0;
         turn(EN_PRESET, 1);
-        bad += check("  OTHER is empty (no factory sound): NO SOUNDS IN LIST, the sound stays",
-                     msg_is("NO SOUNDS IN LIST") && !memcmp(TSEL, &before, sizeof before));
+        bad += check("  OTHER contains CPU-202 INIT and loads it from the filtered list",
+                     TSEL->eng_req == ENGI_CPU202 && TSEL->preset == 0u && track_cat(TSEL) == CAT_OTHER);
     }
-#endif
     {   /* the settings: the category's byte, unknown = none; FAV clears it */
         persist_t p;
         list_set(1u + CAT_PAD);
@@ -4128,7 +4135,7 @@ static int test_quick_layers(void)
     }
     btn_up(B_EDIT); frame();
     bad += check("  the first 13 engines in PRESETS order have their white keys from F3 (ADPCM, the 14th, only with ENG; never DIGITAL)",
-                 ok && a == LY_INIT && LY_INIT == NENG_SHOWN - FELUCCA_ADPCM);
+                 ok && a == LY_INIT && LY_INIT == NENG_SHOWN - 1u - FELUCCA_ADPCM);
     set_engine_of(TSEL, 0);
     lay_combo(B_EDIT, white(eng_rank(3))); key_up(white(eng_rank(3))); frame();
     turn(EN_K2, 1);
