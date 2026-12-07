@@ -92,7 +92,7 @@ static const preset_t CPU202_PRESETS[] = {
 };
 
 static const engine_t ENG_CPU202 = {
-    .name = "CPU-202",
+    .name = "CPU202",
     .page_title = {"OSC", "FILTER"},
     .edit = {
         {"WAVE", F_ENUM, 0, 1, 0, N_CPU202_WAVE, 0},
