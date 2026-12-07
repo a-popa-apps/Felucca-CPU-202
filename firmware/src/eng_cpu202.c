@@ -43,7 +43,7 @@ static void cpu202_render(track_t *t, voice_t *v, int32_t *out, uint32_t n,
     uint32_t pw = 0x80000000u + ((uint32_t)(p[P_E1] - 64) << 24);
     int32_t s1 = v->s[4], s2 = v->s[5], s3 = v->s[6], s4 = v->s[7];
     int32_t cutoff;
-    int32_t alpha = cpu202_alpha(cutoff);
+    int32_t alpha;
     int32_t resonance = p[P_E4] * 245 / 127; /* feedback, capped below unity */
     int32_t drive = p[P_E5];
     int32_t submix = p[P_E2] * 258;
