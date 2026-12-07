@@ -1488,8 +1488,8 @@ static int test_categories(void)
 {
         ui.msg_t = 0;
         turn(EN_PRESET, 1);
-        bad += check("  OTHER contains CPU-202 INIT and loads it from the filtered list",
-                     TSEL->eng_req == ENGI_CPU202 && TSEL->preset == 0u && track_cat(TSEL) == CAT_OTHER);
+        bad += check("  OTHER starts at its first sound when the current sound is outside the filtered list",
+                     TSEL->eng_req == ENGI_CPU202 && TSEL->preset == 1u && track_cat(TSEL) == CAT_OTHER);
     }
     {   /* the settings: the category's byte, unknown = none; FAV clears it */
         persist_t p;
