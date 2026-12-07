@@ -1778,8 +1778,8 @@ function makeMockDevice(opt = {}) {
         D("PW", F.PCT, 0, 127, 64), D("SUB", F.PCT, 0, 127, 0), D("CUT", F.CUTOFF, 0, 127, 90),
         D("RES", F.PCT, 0, 127, 24), D("DRIVE", F.PCT, 0, 127, 0), D("FENV", F.BIPCT, -64, 63, 0), D("KTRK", F.PCT, 0, 127, 64)],
       presets: [P("INIT", [0, 64, 0, 90, 24, 0, 0, 64], [4, 64, 100, 24], 0, 1),
-        P("ACID", [0, 64, 0, 74, 92, 12, 0, 64], [0, 52, 0, 20], 42, 1),
-        P("BASS", [1, 64, 36, 68, 30, 8, 0, 64], [0, 70, 0, 18], 18, 2)] },
+        P("ACID", [0, 64, 0, 74, 92, 12, 0, 64], [0, 52, 0, 20], 1, 1),
+        P("BASS", [1, 64, 36, 68, 30, 8, 0, 64], [0, 70, 0, 18], 1, 2)] },
   ];
   const FM6_E = ENG.findIndex((e) => e.name === "FM6"), FM6_OWN = FM6.FACTORY_PK.length, DRUM_E = ENG.findIndex((e) => e.name === "DRUM");
   /* factory PATTERNS[] (engines.c; the device loads them from SAVE > PHRASES, presets only suggest one): absolute
