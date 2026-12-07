@@ -53,7 +53,7 @@ static void cpu202_render(track_t *t, voice_t *v, int32_t *out, uint32_t n,
        filter ADSR is a later milestone, not yet exposed by this prototype. */
     cutoff = (p[P_E3] << 8) + m->cutoff +
              ((p[P_E6] * m->envq15) >> 7) +
-             (keytrack * (v->pitch16 - 60 * 16) << 4);
+             (int32_t)(((int64_t)keytrack * (v->pitch16 - 60 * 16) * 16) / 127);
     alpha = cpu202_alpha(cutoff);
 
     for (i = 0; i < n; i++) {
