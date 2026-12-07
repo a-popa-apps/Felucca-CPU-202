@@ -42,14 +42,18 @@ static void cpu202_render(track_t *t, voice_t *v, int32_t *out, uint32_t n,
     uint32_t subinc = inc >> 1;
     uint32_t pw = 0x80000000u + ((uint32_t)(p[P_E1] - 64) << 24);
     int32_t s1 = v->s[4], s2 = v->s[5], s3 = v->s[6], s4 = v->s[7];
-    int32_t cutoff = (p[P_E3] << 8) + m->cutoff;
+    int32_t cutoff;
     int32_t alpha = cpu202_alpha(cutoff);
     int32_t resonance = p[P_E4] * 245 / 127; /* feedback, capped below unity */
     int32_t drive = p[P_E5];
     int32_t submix = p[P_E2] * 258;
     int32_t mainmix = 32767 - submix;
     int32_t keytrack = p[P_E7];
-    cutoff += (keytrack * (v->pitch16 - 60 * 16) << 4);
+    /* The host ADSR is the first-pass filter envelope source; a dedicated
+       filter ADSR is a later milestone, not yet exposed by this prototype. */
+    cutoff = (p[P_E3] << 8) + m->cutoff +
+             ((p[P_E6] * m->envq15) >> 7) +
+             (keytrack * (v->pitch16 - 60 * 16) << 4);
     alpha = cpu202_alpha(cutoff);
 
     for (i = 0; i < n; i++) {
@@ -58,7 +62,7 @@ static void cpu202_render(track_t *t, voice_t *v, int32_t *out, uint32_t n,
             osc = osc_pulse(ph, inc, pw);
         else
             osc = osc_saw(ph, inc);
-        sub = (int32_t)(subph >> 16) - 32768;
+        sub = osc_pulse(subph, subinc, 0x80000000u);
         ph += inc;
         subph += subinc;
         x = mulq15(osc, mainmix) + mulq15(sub, submix);
