@@ -74,7 +74,7 @@ static const engine_t *const ENGINES[NENGINES] = {
 #if FELUCCA_ADPCM
     &ENG_ADPCM,                  /* 14 (ENGI_ADPCM; FELUCCA_ADPCM=0 builds without it) */
 #endif
-    &ENG_CPU202,                 /* 15 (ENGI_CPU202; append-only) */
+    &ENG_CPU202,                 /* ENGI_CPU202: appended after optional engines */
 };
 
 /* a track's engine number as an index (the audio paths: a compare, cheaper than % NENGINES; a bad number: 0) */
@@ -138,7 +138,7 @@ static const uint8_t ENGINE_ORDER[NENG_SHOWN] = {
 #if FELUCCA_ADPCM
     14,                          /* ADPCM (1.8): last, so the EDIT layer's white keys keep the 13 above (ui_layer.c LY_ENG_KEYS) */
 #endif
-    15,                          /* CPU-202 */
+    ENGI_CPU202,                 /* CPU-202 */
 };
 
 /* the engines one can pick (engine 1 only with FELUCCA_FM4), in ENGINE_ORDER: eng_ok(e), the n-th of them
