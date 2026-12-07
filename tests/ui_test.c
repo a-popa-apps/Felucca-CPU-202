@@ -5142,7 +5142,7 @@ static int test_fm4_retired(void)
 #if FELUCCA_ADPCM
                                             "ADPCM",
 #endif
-                                            "CPU-202",
+                                            "CPU202",
         };
         uint32_t last = 0xFFu, r = 0, n = 0;
         ok = NENG_SHOWN == NELEM(ORDER);
@@ -5245,11 +5245,6 @@ static int test_play_leds(void)
     bad += check("stopped, nothing held: no key lit", key_leds(0) == 0u && play_leds() == 0u);
     seq_start();
     events_block(CTL);
-    printf("DEBUG LEDS: playing=%u seq_n=%u track2_seq_n=%u notes=%u,%u,%u,%u key_leds=%08lx expected=%08lx engine=%u octave=%d\n",
-           song.playing, t->seq_n, trk[1].seq_n,
-           t->seq_notes[0], t->seq_notes[1], t->seq_notes[2], t->seq_notes[3],
-           (unsigned long)key_leds(0), (unsigned long)((1u << 7) | (1u << 11)),
-           t->eng_req, song.octave);
     bad += check("playing: C4 and E4 of step 1 light keys 8 and 12 (from F3), track 2's G4 does not",
                  t->seq_n == 2u && trk[1].seq_n == 1u && key_leds(0) == (1u << 7 | 1u << 11));
     song.sel = 1;
