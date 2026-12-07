@@ -1488,9 +1488,16 @@ static int test_categories(void)
     {
         uint32_t first;
         uint32_t e = preset_at(0u, &first);
+        printf("CPU202 OTHER DEBUG: mode=%u ui_lcat=%u filter=%u first_engine=%u first_preset=%u cpu202=%u total=%u current_engine=%u current_preset=%u current_category=%u\\n",
+               (unsigned)list_mode(), (unsigned)ui_lcat, (unsigned)favorites.filter,
+               (unsigned)e, (unsigned)first, (unsigned)ENGI_CPU202, (unsigned)total,
+               (unsigned)TSEL->eng_req, (unsigned)TSEL->preset, (unsigned)track_cat(TSEL));
         bad += check("  OTHER's first filtered entry is CPU-202 INIT", e == ENGI_CPU202 && first == 0u);
         ui.msg_t = 0;
         turn(EN_PRESET, 1);
+        printf("CPU202 OTHER AFTER TURN: mode=%u engine=%u preset=%u category=%u msg=%s\\n",
+               (unsigned)list_mode(), (unsigned)TSEL->eng_req, (unsigned)TSEL->preset,
+               (unsigned)track_cat(TSEL), ui.msg_t ? ui.msg : "(none)");
         bad += check("  PRESETS from outside OTHER selects its first filtered entry",
                      TSEL->eng_req == ENGI_CPU202 && TSEL->preset == 0u && track_cat(TSEL) == CAT_OTHER);
     }
