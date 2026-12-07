@@ -1485,11 +1485,14 @@ static int test_categories(void)
     bad += check("  the PRESETS knob steps through basses only (every engine), and round", ok && preset_pos(&total) == total - 1u);
     turn(EN_K4, 20);
     bad += check("  .. right to OTHER and no further (no wrap)", list_mode() == LIST_N - 1u && str_eq(list_name(list_mode()), "OTHER"));
-{
+    {
+        uint32_t first;
+        uint32_t e = preset_at(0u, &first);
+        bad += check("  OTHER's first filtered entry is CPU-202 INIT", e == ENGI_CPU202 && first == 0u);
         ui.msg_t = 0;
         turn(EN_PRESET, 1);
-        bad += check("  OTHER starts at its first sound when the current sound is outside the filtered list",
-                     TSEL->eng_req == ENGI_CPU202 && TSEL->preset == 1u && track_cat(TSEL) == CAT_OTHER);
+        bad += check("  PRESETS from outside OTHER selects its first filtered entry",
+                     TSEL->eng_req == ENGI_CPU202 && TSEL->preset == 0u && track_cat(TSEL) == CAT_OTHER);
     }
     {   /* the settings: the category's byte, unknown = none; FAV clears it */
         persist_t p;
