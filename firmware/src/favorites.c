@@ -23,6 +23,7 @@ static uint8_t *fav_bit(uint32_t engine, uint32_t preset, uint8_t *mask)   /* th
         return &favorites.factory[15][13];
     }
 #endif
+#ifdef ENGI_CPU202
     /* CPU-202 is appended after the optional engines (index 14 or 15).
        Keep its three factory favourites in the spare settings byte [15][24],
        outside the FX quick-key map [15][14..23]. */
@@ -30,6 +31,7 @@ static uint8_t *fav_bit(uint32_t engine, uint32_t preset, uint8_t *mask)   /* th
         *mask = (uint8_t)(1u << preset);
         return &favorites.factory[15][24];
     }
+#endif
     return 0;
 }
 static int favorite_has(uint32_t engine, uint32_t preset)
