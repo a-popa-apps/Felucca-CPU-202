@@ -1,9 +1,8 @@
 /* SPDX-License-Identifier: GPL-3.0-only
  * CPU-202: mono oscillator and fourth-order TPT low-pass approximation.
  *
- * The four cascaded nonlinear one-pole stages are an engineering prototype,
- * not a claim of a component-accurate Roland IR3109/BA662 model. The filter
- * topology and calibration must be measured/listened against reference
+ * The filter is a digital engineering approximation, not a component-accurate
+ * Roland IR3109/BA662 model. Its response still needs comparison with reference
  * hardware before calling this an MC-202 recreation.
  */
 static const char *const N_CPU202_WAVE[] = {"SAW", "PULSE"};
