@@ -269,10 +269,10 @@ static render_result_t render_note_transitions(int fenv, int keytrack,
 
     for (b = 0; b < 900u; b++) {
         int was_ok = *events_ok;
-        if (b == 225u) {
-            v = find_active_note(t, 72);
+        if (b == 257u) {
+            v = find_active_note(t, 84);
             if (!v || v->env <= reattack_env)
-                *events_ok = 0; /* attack must rise from the preserved release level */
+                *events_ok = 0; /* reattack must rise from the preserved release level */
         }
 
         if (b == 0u) {
@@ -281,7 +281,7 @@ static render_result_t render_note_transitions(int fenv, int keytrack,
             if (!v || !v->gate)
                 *events_ok = 0;
         } else if (b == 96u) {
-            /* Same pitch while held: a true retrigger, not a second voice. */
+            /* Same-pitch retrigger: preserve current envelope, phases and filter state. */
             v = find_active_note(t, 72);
             if (!v) {
                 *events_ok = 0;
@@ -297,24 +297,21 @@ static render_result_t render_note_transitions(int fenv, int keytrack,
                     *events_ok = 0;
             }
         } else if (b == 160u) {
-            /* A pitch jump in POLY mode must allocate a second live voice. */
+            /* CPU-202 is a one-voice engine: a pitch jump reuses its sole voice. */
             trk_note_on(t, 84, 116);
-            {
-                voice_t *v72 = find_active_note(t, 72);
-                voice_t *v84 = find_active_note(t, 84);
-                if (!v72 || !v84 || v72 == v84 || !v72->gate || !v84->gate) {
-                    printf("  DEBUG b160 v72=%p v84=%p", (void *)v72, (void *)v84);
-                    if (v72) printf(" [72 idx=%ld note=%u active=%u gate=%u stage=%u]",
-                                    (long)(v72 - t->v), v72->note, v72->active, v72->gate, v72->stage);
-                    if (v84) printf(" [84 idx=%ld note=%u active=%u gate=%u stage=%u]",
-                                    (long)(v84 - t->v), v84->note, v84->active, v84->gate, v84->stage);
-                    printf("\\n");
-                    *events_ok = 0;
-                }
-            }
+            v = find_active_note(t, 84);
+            if (!v || !v->gate || v->note != 84 || find_active_note(t, 72))
+                *events_ok = 0;
         } else if (b == 192u) {
-            v = find_active_note(t, 72);
+            /* A stale note-off for the previous pitch must not kill the new pitch. */
             trk_note_off(t, 72);
+            v = find_active_note(t, 84);
+            if (!v || !v->gate)
+                *events_ok = 0;
+        } else if (b == 224u) {
+            /* Release current pitch; the voice should remain active in its release tail. */
+            v = find_active_note(t, 84);
+            trk_note_off(t, 84);
             if (!v) {
                 *events_ok = 0;
             } else {
@@ -322,9 +319,9 @@ static render_result_t render_note_transitions(int fenv, int keytrack,
                 if (v->gate || v->stage != 3u)
                     *events_ok = 0;
             }
-        } else if (b == 224u) {
-            /* Reattack during the old release tail; preserve envelope and filter memory. */
-            v = find_active_note(t, 72);
+        } else if (b == 256u) {
+            /* Reattack during release and preserve oscillator/filter memory. */
+            v = find_active_note(t, 84);
             if (!v) {
                 *events_ok = 0;
             } else {
@@ -334,7 +331,7 @@ static render_result_t render_note_transitions(int fenv, int keytrack,
                 if (!v->active || v->stage != 3u || env <= 0 ||
                     env >= release_env_at_off)
                     *events_ok = 0;
-                trk_note_on(t, 72, 120);
+                trk_note_on(t, 84, 120);
                 reattack_env = v->env;
                 if (!v->active || !v->gate || v->stage != 1u ||
                     v->env != env || v->s[4] != s4 || v->s[5] != s5 ||
@@ -342,14 +339,9 @@ static render_result_t render_note_transitions(int fenv, int keytrack,
                     v->ph[0] != ph0 || v->ph[1] != ph1)
                     *events_ok = 0;
             }
-        } else if (b == 256u) {
-            v = find_active_note(t, 84);
-            trk_note_off(t, 84);
-            if (!v || v->gate || v->stage != 3u)
-                *events_ok = 0;
         } else if (b == 320u) {
-            v = find_active_note(t, 72);
-            trk_note_off(t, 72);
+            trk_note_off(t, 84);
+            v = find_active_note(t, 84);
             if (!v || v->gate || v->stage != 3u)
                 *events_ok = 0;
         } else if (b == 500u) {
@@ -375,7 +367,7 @@ static render_result_t render_note_transitions(int fenv, int keytrack,
         }
 
         if (was_ok && !*events_ok)
-            printf("  NOTE EVENT ASSERT failed at block %u (FENV%+d KTRK%d RES%d DRIVE%d route%d)\n",
+            printf("  NOTE EVENT ASSERT failed at block %u (FENV%+d KTRK%d RES%d DRIVE%d route%d)\\n",
                    b, fenv, keytrack, resonance, drive, matrix_routes);
 
         memset(out, 0, sizeof out);
