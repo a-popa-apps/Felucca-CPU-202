@@ -32,11 +32,24 @@ static void cpu202_note_on(track_t *t, voice_t *v)
  * IR3109/BA662 circuit model. */
 #define CPU202_K_BUTTERWORTH_1 7560 /* 1 / 0.5412, Q12 */
 #define CPU202_K_BUTTERWORTH_2 3135 /* 1 / 1.3065, Q12 */
-#define CPU202_RESONANCE_MAX   39321 /* 1.20 in Q15; below nominal linear loop threshold */
+#define CPU202_RESONANCE_MAX   39321 /* legacy 1.20 Q15 scaling */
 
 static inline int32_t cpu202_resonance(int32_t value)
 {
+#if CPU202_EXPERIMENT_MAPPING == 2
+    /* Smooth quadratic taper: full knob travel, lower loop gain near the top. */
+    return (int32_t)(((int64_t)value * value * CPU202_RESONANCE_MAX +
+                      (127ll * 127ll / 2)) / (127ll * 127ll));
+#elif CPU202_EXPERIMENT_MAPPING == 3
+    /* Piecewise mapping: linear lower range, then a soft ceiling. */
+    if (value <= 80)
+        return (value * CPU202_RESONANCE_MAX * 80 + (127 * 80 / 2)) /
+               (127 * 80);
+    return (int32_t)(CPU202_RESONANCE_MAX / 2 +
+           ((int64_t)(value - 80) * CPU202_RESONANCE_MAX / 2) / (127 - 80));
+#else
     return (value * CPU202_RESONANCE_MAX + 63) / 127;
+#endif
 }
 
 static inline void cpu202_filter_coeff(tsvf_t *a, tsvf_t *b,
