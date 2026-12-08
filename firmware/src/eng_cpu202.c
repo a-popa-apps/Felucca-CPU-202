@@ -5,6 +5,11 @@
  * Roland IR3109/BA662 model. Its response still needs comparison with reference
  * hardware before calling this an MC-202 recreation.
  */
+/* Test builds may count state-limit hits; production builds compile this out. */
+#ifndef CPU202_FILTER_STATE_HIT
+#define CPU202_FILTER_STATE_HIT(state) ((void)0)
+#endif
+
 static const char *const N_CPU202_WAVE[] = {"SAW", "PULSE"};
 
 static void cpu202_note_on(track_t *t, voice_t *v)
@@ -51,7 +56,11 @@ static inline int32_t cpu202_filter_sample(int32_t input,
     int32_t feedback = (int32_t)(((int64_t)*s4 * resonance) >> 15);
     int32_t x = clamp(input - feedback, -120000, 120000);
     int32_t y = tsvf_lp(a, x, s1, s2);
+    CPU202_FILTER_STATE_HIT(*s1);
+    CPU202_FILTER_STATE_HIT(*s2);
     y = tsvf_lp(b, y, s3, s4);
+    CPU202_FILTER_STATE_HIT(*s3);
+    CPU202_FILTER_STATE_HIT(*s4);
     /* Preserve low-frequency level as resonance increases. */
     y = (int32_t)(((int64_t)y * (32768 + resonance)) >> 15);
     return softclip(y);
