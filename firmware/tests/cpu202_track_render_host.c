@@ -1,9 +1,9 @@
 /* SPDX-License-Identifier: GPL-3.0-only
  * CPU-202 integration regression: exercise the production track_render path.
  *
- * This host compiles the real core.h, params.c, mod.c, voice.c and CPU-202
- * engine in one translation unit. The minimal engine table contains only the
- * CPU-202 and DRUM entries needed by track_render's dispatch.
+ * This host compiles the real core.h, mod.c, voice.c and CPU-202 engine in one
+ * translation unit, with minimal metadata stubs for unrelated engine/UI code.
+ * The engine table contains only CPU-202 and DRUM for track_render dispatch.
  */
 #include <stdint.h>
 #include <stdio.h>
