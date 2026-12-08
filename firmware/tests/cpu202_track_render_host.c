@@ -46,6 +46,12 @@ static const uint16_t ESYNC_UNITS[25] = {
     0, 4, 6, 8, 9, 12, 16, 18, 24, 32, 36, 48, 64,
     72, 96, 128, 144, 192, 256, 288, 384, 576, 768, 1152, 1536
 };
+static uint32_t esync_idx(int32_t v) { return (uint32_t)(v & 127) * 25u >> 7; }
+static const param_desc_t *track_desc(const track_t *t, uint32_t id)
+{
+    (void)t;
+    return &TP[id < P_COUNT ? id : 0];
+}
 static uint32_t rng(void)
 {
     static uint32_t state = 0x13579BDFu;
