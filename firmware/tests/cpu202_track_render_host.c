@@ -637,7 +637,7 @@ static render_result_t render_long_phrase(int fenv, int keytrack,
         }
     }
     if (reattack_at != UINT32_MAX)
-        long_phrase_event_fail(b, phase, events_ok);
+        long_phrase_event_fail(b, b % 768u, events_ok);
     r.clamp_hits = filter_clamp_hits;
     return r;
 }
