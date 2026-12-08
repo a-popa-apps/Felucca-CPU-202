@@ -642,8 +642,152 @@ static render_result_t render_long_phrase(int fenv, int keytrack,
     return r;
 }
 
+
+
+/*
+ * Deterministic filter characterization. This validates the implemented
+ * digital filter's own impulse/step response and control direction; it is
+ * deliberately not presented as a match to an original MC-202 circuit.
+ */
+typedef struct {
+    double low, mid, high, peak;
+    int32_t output_peak;
+    int32_t state_peak;
+    uint64_t clamps;
+} cpu202_response_t;
+
+static double cpu202_impulse_mag(int cutoff, int resonance, double frequency,
+                                 int32_t *output_peak, int32_t *state_peak,
+                                 uint64_t *clamps)
+{
+    enum { SAMPLES = 8192 };
+    tsvf_t a, b;
+    int32_t s1 = 0, s2 = 0, s3 = 0, s4 = 0;
+    double re = 0.0, im = 0.0;
+    int n;
+    *output_peak = 0;
+    *state_peak = 0;
+    *clamps = 0;
+    cpu202_filter_coeff(&a, &b, cutoff << 8);
+    for (n = 0; n < SAMPLES; n++) {
+        int32_t input = n == 0 ? 8192 : 0;
+        int32_t y = cpu202_filter_sample(input, &a, &b,
+                                         &s1, &s2, &s3, &s4, resonance);
+        int32_t ay = y < 0 ? -y : y;
+        int32_t states[4] = {s1, s2, s3, s4};
+        int j;
+        if (ay > *output_peak) *output_peak = ay;
+        for (j = 0; j < 4; j++) {
+            int32_t as = states[j] < 0 ? -states[j] : states[j];
+            if (as > *state_peak) *state_peak = as;
+        }
+        if (s1 == 150000 || s1 == -150000 ||
+            s2 == 150000 || s2 == -150000 ||
+            s3 == 150000 || s3 == -150000 ||
+            s4 == 150000 || s4 == -150000)
+            (*clamps)++;
+        {
+            double angle = 6.2831853071795864769 * frequency * n;
+            re += (double)y * cos(angle);
+            im -= (double)y * sin(angle);
+        }
+    }
+    return sqrt(re * re + im * im) / 8192.0;
+}
+
+static cpu202_response_t cpu202_measure_response(int cutoff, int resonance)
+{
+    static const double sweep[] = {
+        0.005, 0.01, 0.02, 0.035, 0.05, 0.07, 0.09, 0.12,
+        0.16, 0.20, 0.25, 0.30, 0.35, 0.40
+    };
+    cpu202_response_t r = {0};
+    size_t i;
+    for (i = 0; i < sizeof sweep / sizeof sweep[0]; i++) {
+        int32_t op, sp;
+        uint64_t clamps;
+        double mag = cpu202_impulse_mag(cutoff, resonance, sweep[i],
+                                        &op, &sp, &clamps);
+        if (i == 0) r.low = mag;
+        if (i == 4) r.mid = mag;
+        if (i == 11) r.high = mag;
+        if (mag > r.peak) r.peak = mag;
+        if (op > r.output_peak) r.output_peak = op;
+        if (sp > r.state_peak) r.state_peak = sp;
+        r.clamps += clamps;
+    }
+    return r;
+}
+
+static void test_cpu202_filter_response(void)
+{
+    cpu202_response_t low_cut = cpu202_measure_response(32, 0);
+    cpu202_response_t nominal = cpu202_measure_response(64, 0);
+    cpu202_response_t high_cut = cpu202_measure_response(112, 0);
+    cpu202_response_t resonant = cpu202_measure_response(64, cpu202_resonance(84));
+    tsvf_t a, b;
+    int32_t s1 = 0, s2 = 0, s3 = 0, s4 = 0;
+    int32_t step_peak = 0, step_final = 0;
+    uint64_t step_clamps = 0;
+    int n;
+
+    puts("\nCPU-202 digital filter response characterization:");
+    printf("  cutoff32: low=%.5f mid=%.5f high=%.5f peak=%.5f state=%ld\n",
+           low_cut.low, low_cut.mid, low_cut.high, low_cut.peak,
+           (long)low_cut.state_peak);
+    printf("  cutoff64: low=%.5f mid=%.5f high=%.5f peak=%.5f state=%ld\n",
+           nominal.low, nominal.mid, nominal.high, nominal.peak,
+           (long)nominal.state_peak);
+    printf("  cutoff112: low=%.5f mid=%.5f high=%.5f peak=%.5f state=%ld\n",
+           high_cut.low, high_cut.mid, high_cut.high, high_cut.peak,
+           (long)high_cut.state_peak);
+    printf("  RES84: low=%.5f mid=%.5f high=%.5f peak=%.5f state=%ld\n",
+           resonant.low, resonant.mid, resonant.high, resonant.peak,
+           (long)resonant.state_peak);
+
+    check(nominal.low > nominal.high * 4.0,
+          "zero-resonance impulse response has low-pass attenuation");
+    check(low_cut.mid < high_cut.mid,
+          "raising cutoff increases response at a fixed mid-band frequency");
+    check(resonant.peak > nominal.peak * 1.02,
+          "RES84 produces measurable resonant emphasis over zero resonance");
+    check(low_cut.clamps == 0 && nominal.clamps == 0 &&
+          high_cut.clamps == 0 && resonant.clamps == 0 &&
+          low_cut.state_peak < 150000 && nominal.state_peak < 150000 &&
+          high_cut.state_peak < 150000 && resonant.state_peak < 150000,
+          "impulse responses remain below filter state clamps");
+    check(low_cut.output_peak < 32768 && nominal.output_peak < 32768 &&
+          high_cut.output_peak < 32768 && resonant.output_peak < 32768,
+          "impulse response output remains bounded by softclip");
+
+    cpu202_filter_coeff(&a, &b, 64 << 8);
+    for (n = 0; n < 8192; n++) {
+        int32_t y = cpu202_filter_sample(8192, &a, &b,
+                                         &s1, &s2, &s3, &s4, 0);
+        int32_t ay = y < 0 ? -y : y;
+        if (ay > step_peak) step_peak = ay;
+        if (n >= 7680) step_final += y;
+        if (s1 == 150000 || s1 == -150000 ||
+            s2 == 150000 || s2 == -150000 ||
+            s3 == 150000 || s3 == -150000 ||
+            s4 == 150000 || s4 == -150000)
+            step_clamps++;
+    }
+    step_final /= 512;
+    printf("  step: peak=%ld final_mean=%ld clamps=%llu\n",
+           (long)step_peak, (long)step_final,
+           (unsigned long long)step_clamps);
+    check(step_final > 7000 && step_final < 9000,
+          "zero-resonance step response settles near unity DC gain");
+    check(step_peak < 32768 && step_clamps == 0,
+          "step response remains bounded and clamp-free");
+}
+
+
 int main(void)
 {
+    test_cpu202_filter_response();
+
     const uint32_t blocks = 2400;
     render_result_t dry = render_track(0, 0, 0, 0, 0, 0, 84, 127, blocks);
     render_result_t fixed = render_track(127, 0, 0, 0, 0, 0, 84, 127, blocks);
