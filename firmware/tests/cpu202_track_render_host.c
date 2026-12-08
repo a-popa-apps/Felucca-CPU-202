@@ -208,23 +208,23 @@ int main(void)
     render_result_t all = render_track(1, 1, 1, blocks);
 
     puts("production track_render integration (2400 blocks; CPU-202 RES84 DRIVE127):");
-    printf("  dry          hash=%016llx env=%ld..%ld lfo=%ld..%ld state=%ld clamps=%llu\n",
+    printf("  dry          hash=%016llx peak=%ld env=%ld..%ld lfo=%ld..%ld state=%ld clamps=%llu\n",
            (unsigned long long)dry.hash, (long)dry.peak, (long)dry.env_min, (long)dry.env_max,
            (long)dry.lfo_min, (long)dry.lfo_max, (long)dry.state_max,
            (unsigned long long)dry.clamp_hits);
-    printf("  fixed routes hash=%016llx env=%ld..%ld lfo=%ld..%ld state=%ld clamps=%llu\n",
+    printf("  fixed routes hash=%016llx peak=%ld env=%ld..%ld lfo=%ld..%ld state=%ld clamps=%llu\n",
            (unsigned long long)fixed.hash, (long)fixed.peak, (long)fixed.env_min, (long)fixed.env_max,
            (long)fixed.lfo_min, (long)fixed.lfo_max, (long)fixed.state_max,
            (unsigned long long)fixed.clamp_hits);
-    printf("  matrix LFO   hash=%016llx env=%ld..%ld lfo=%ld..%ld state=%ld clamps=%llu\n",
+    printf("  matrix LFO   hash=%016llx peak=%ld env=%ld..%ld lfo=%ld..%ld state=%ld clamps=%llu\n",
            (unsigned long long)matrix_lfo.hash, (long)matrix_lfo.peak, (long)matrix_lfo.env_min, (long)matrix_lfo.env_max,
            (long)matrix_lfo.lfo_min, (long)matrix_lfo.lfo_max, (long)matrix_lfo.state_max,
            (unsigned long long)matrix_lfo.clamp_hits);
-    printf("  matrix ENV   hash=%016llx env=%ld..%ld lfo=%ld..%ld state=%ld clamps=%llu\n",
+    printf("  matrix ENV   hash=%016llx peak=%ld env=%ld..%ld lfo=%ld..%ld state=%ld clamps=%llu\n",
            (unsigned long long)matrix_env.hash, (long)matrix_env.peak, (long)matrix_env.env_min, (long)matrix_env.env_max,
            (long)matrix_env.lfo_min, (long)matrix_env.lfo_max, (long)matrix_env.state_max,
            (unsigned long long)matrix_env.clamp_hits);
-    printf("  all routes   hash=%016llx env=%ld..%ld lfo=%ld..%ld state=%ld clamps=%llu\n",
+    printf("  all routes   hash=%016llx peak=%ld env=%ld..%ld lfo=%ld..%ld state=%ld clamps=%llu\n",
            (unsigned long long)all.hash, (long)all.peak, (long)all.env_min, (long)all.env_max,
            (long)all.lfo_min, (long)all.lfo_max, (long)all.state_max,
            (unsigned long long)all.clamp_hits);
