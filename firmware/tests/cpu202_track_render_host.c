@@ -1,0 +1,212 @@
+/* SPDX-License-Identifier: GPL-3.0-only
+ * CPU-202 integration regression: exercise the production track_render path.
+ *
+ * This host compiles the real core.h, params.c, mod.c, voice.c and CPU-202
+ * engine in one translation unit. The minimal engine table contains only the
+ * CPU-202 and DRUM entries needed by track_render's dispatch.
+ */
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+
+#define FELUCCA_CPU2 0
+#define FELUCCA_SLICE 0
+#include "../engines/build/fe_tables.h"
+#include "../src/core.h"
+#include "../engines/src/dsp.c"
+
+#ifndef CPU202_EXPERIMENT_MAPPING
+#define CPU202_EXPERIMENT_MAPPING 4
+#endif
+
+static uint64_t filter_clamp_hits;
+static void test_filter_state_hit(int32_t state)
+{
+    if (state == 150000 || state == -150000)
+        filter_clamp_hits++;
+}
+#define CPU202_FILTER_STATE_HIT(state) test_filter_state_hit(state)
+#include "../src/eng_cpu202.c"
+
+static const engine_t ENG_DRUM = {0};
+static const engine_t *const ENGINES[NENGINES] = {
+    [ENGI_DRUM] = &ENG_DRUM,
+    [ENGI_CPU202] = &ENG_CPU202
+};
+static inline uint32_t eng_idx(uint32_t e) { return e < NENGINES ? e : 0u; }
+
+#include "../src/params.c"
+#include "../src/mod.c"
+#include "../src/voice.c"
+
+/* track_render's LFO SYNC / ENV SYNC dependencies; these tests keep SYNC off. */
+static uint32_t beat_samples(void) { return FS * 60u / 120u; }
+static uint32_t div_samples(uint32_t div) { return div ? beat_samples() / div : beat_samples(); }
+
+typedef struct {
+    uint64_t hash;
+    int32_t peak;
+    int32_t env_min, env_max;
+    int32_t lfo_min, lfo_max;
+    int32_t state_max;
+    uint64_t clamp_hits;
+} render_result_t;
+
+static int failures;
+
+static void check(int ok, const char *name)
+{
+    printf("%s: %s\n", ok ? "PASS" : "FAIL", name);
+    if (!ok)
+        failures++;
+}
+
+static render_result_t render_track(int fixed_routes, int matrix_lfo, int matrix_env,
+                                    uint32_t blocks)
+{
+    track_t *t = &trk[0];
+    voice_t *v = &t->v[0];
+    int32_t out[CTL];
+    render_result_t r = {14695981039346656037ull, 0, INT32_MAX, INT32_MIN,
+                         INT32_MAX, INT32_MIN, 0, 0};
+    uint32_t b, i, k;
+
+    memset(t, 0, sizeof *t);
+    memset(&song, 0, sizeof song);
+    MOD_W_CLEAR();
+    filter_clamp_hits = 0;
+
+    t->engine = ENGI_CPU202;
+    t->eng_req = ENGI_CPU202;
+    t->p[P_ATK] = 38;
+    t->p[P_DEC] = 54;
+    t->p[P_SUS] = 76;
+    t->p[P_REL] = 48;
+    t->p[P_LRATE] = 88;
+    t->p[P_LWAVE] = 1;          /* triangle: deterministic bipolar sweep */
+    t->p[P_LSYNC] = 0;
+    t->p[P_LFADE] = 0;
+    t->p[P_LPOL] = 0;
+    t->p[P_LD_FLT] = fixed_routes ? 40 : 0;
+    t->p[P_ED_FLT] = fixed_routes ? 48 : 0;
+
+    t->p[P_E0] = 0;             /* SAW */
+    t->p[P_E1] = 64;
+    t->p[P_E2] = 0;
+    t->p[P_E3] = 50;
+    t->p[P_E4] = 84;
+    t->p[P_E5] = 127;
+    t->p[P_E6] = 0;             /* CPU-202 FENV off: isolate host fixed routing */
+    t->p[P_E7] = 0;             /* CPU-202 KTRK off */
+
+    if (matrix_lfo) {
+        t->p[P_M1SRC] = MS_LFO;
+        t->p[P_M1DST] = MD_CUT;
+        t->p[P_M1AMT] = 32;
+    }
+    if (matrix_env) {
+        t->p[P_M2SRC] = MS_ENV;
+        t->p[P_M2DST] = MD_CUT;
+        t->p[P_M2AMT] = 32;
+    }
+
+    v->active = 1;
+    v->stage = 1;
+    v->gate = 1;
+    v->vel = 120;               /* includes the production velocity-accent path */
+    v->note = 84;
+    v->pitch16 = v->pitch_cur = 84 * 16;
+    v->env = 0;
+    v->env_out = 0;
+    v->age = 1;
+    t->m_vi = 0;
+    t->m_vel = v->vel;
+    t->m_key = v->note;
+    t->lfo_fade = 32767;
+    ENG_CPU202.note_on(t, v);
+
+    for (b = 0; b < blocks; b++) {
+        memset(out, 0, sizeof out);
+        /* Same ordering as fx.c mix_part(): matrix setup, track_render, restore. */
+        mod_begin(t);
+        track_render(t, out, CTL);
+        mod_end(t);
+
+        if (v->env < r.env_min) r.env_min = v->env;
+        if (v->env > r.env_max) r.env_max = v->env;
+        if (t->lfo_val < r.lfo_min) r.lfo_min = t->lfo_val;
+        if (t->lfo_val > r.lfo_max) r.lfo_max = t->lfo_val;
+
+        for (i = 0; i < CTL; i++) {
+            uint32_t x = (uint32_t)out[i];
+            int32_t a = x & 0x80000000u ? (int32_t)(~x + 1u) : (int32_t)x;
+            for (k = 0; k < 4u; k++) {
+                r.hash ^= (x >> (8u * k)) & 0xffu;
+                r.hash *= 1099511628211ull;
+            }
+            if (a > r.peak) r.peak = a;
+        }
+        for (k = 4; k < 8u; k++) {
+            int32_t a = v->s[k] < 0 ? -v->s[k] : v->s[k];
+            if (a > r.state_max) r.state_max = a;
+        }
+    }
+    r.clamp_hits = filter_clamp_hits;
+    return r;
+}
+
+static int different(render_result_t a, render_result_t b)
+{
+    return a.hash != b.hash;
+}
+
+int main(void)
+{
+    const uint32_t blocks = 2400;
+    render_result_t dry = render_track(0, 0, 0, blocks);
+    render_result_t fixed = render_track(1, 0, 0, blocks);
+    render_result_t matrix_lfo = render_track(0, 1, 0, blocks);
+    render_result_t matrix_env = render_track(0, 0, 1, blocks);
+    render_result_t all = render_track(1, 1, 1, blocks);
+
+    puts("production track_render integration (2400 blocks; CPU-202 RES84 DRIVE127):");
+    printf("  dry          hash=%016llx env=%ld..%ld lfo=%ld..%ld state=%ld clamps=%llu\n",
+           (unsigned long long)dry.hash, (long)dry.env_min, (long)dry.env_max,
+           (long)dry.lfo_min, (long)dry.lfo_max, (long)dry.state_max,
+           (unsigned long long)dry.clamp_hits);
+    printf("  fixed routes hash=%016llx env=%ld..%ld lfo=%ld..%ld state=%ld clamps=%llu\n",
+           (unsigned long long)fixed.hash, (long)fixed.env_min, (long)fixed.env_max,
+           (long)fixed.lfo_min, (long)fixed.lfo_max, (long)fixed.state_max,
+           (unsigned long long)fixed.clamp_hits);
+    printf("  matrix LFO   hash=%016llx env=%ld..%ld lfo=%ld..%ld state=%ld clamps=%llu\n",
+           (unsigned long long)matrix_lfo.hash, (long)matrix_lfo.env_min, (long)matrix_lfo.env_max,
+           (long)matrix_lfo.lfo_min, (long)matrix_lfo.lfo_max, (long)matrix_lfo.state_max,
+           (unsigned long long)matrix_lfo.clamp_hits);
+    printf("  matrix ENV   hash=%016llx env=%ld..%ld lfo=%ld..%ld state=%ld clamps=%llu\n",
+           (unsigned long long)matrix_env.hash, (long)matrix_env.env_min, (long)matrix_env.env_max,
+           (long)matrix_env.lfo_min, (long)matrix_env.lfo_max, (long)matrix_env.state_max,
+           (unsigned long long)matrix_env.clamp_hits);
+    printf("  all routes   hash=%016llx env=%ld..%ld lfo=%ld..%ld state=%ld clamps=%llu\n",
+           (unsigned long long)all.hash, (long)all.env_min, (long)all.env_max,
+           (long)all.lfo_min, (long)all.lfo_max, (long)all.state_max,
+           (unsigned long long)all.clamp_hits);
+
+    check(dry.env_min < dry.env_max, "track_render advances the real ADSR envelope");
+    check(dry.lfo_min < dry.lfo_max, "track_render advances the real LFO phase and waveform");
+    check(different(dry, fixed), "fixed LFO/ENV cutoff routings affect CPU-202 output");
+    check(different(dry, matrix_lfo), "modulation-matrix LFO -> CUT affects CPU-202 output");
+    check(different(dry, matrix_env), "modulation-matrix ENV -> CUT affects CPU-202 output");
+    check(different(fixed, all), "matrix modulation adds to the fixed LFO/ENV routings");
+    check(dry.clamp_hits == 0 && fixed.clamp_hits == 0 &&
+          matrix_lfo.clamp_hits == 0 && matrix_env.clamp_hits == 0 &&
+          all.clamp_hits == 0,
+          "all production track_render scenarios remain free of filter-state clamps");
+    check(dry.state_max < 150000 && fixed.state_max < 150000 &&
+          matrix_lfo.state_max < 150000 && matrix_env.state_max < 150000 &&
+          all.state_max < 150000,
+          "all production track_render filter states remain below the hard limit");
+
+    printf("\nCPU202 track_render integration: %s (%d failures)\n",
+           failures ? "FAILED" : "PASSED", failures);
+    return failures ? 1 : 0;
+}
