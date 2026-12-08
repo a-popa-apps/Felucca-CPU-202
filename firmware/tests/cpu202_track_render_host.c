@@ -269,22 +269,26 @@ static render_result_t render_note_transitions(int fenv, int keytrack,
 
     for (b = 0; b < 900u; b++) {
         int was_ok = *events_ok;
-        if (b == 225u && t->v[0].env <= reattack_env)
-            *events_ok = 0; /* attack must rise from the preserved release level */
+        if (b == 225u) {
+            v = find_active_note(t, 72);
+            if (!v || v->env <= reattack_env)
+                *events_ok = 0; /* attack must rise from the preserved release level */
+        }
 
         if (b == 0u) {
             trk_note_on(t, 72, 120);
-            if (!t->v[0].active || !t->v[0].gate)
+            v = find_active_note(t, 72);
+            if (!v || !v->gate)
                 *events_ok = 0;
         } else if (b == 96u) {
             /* Same pitch while held: a true retrigger, not a second voice. */
-            v = &t->v[0];
+            v = find_active_note(t, 72);
             {
                 uint32_t ph0 = v->ph[0], ph1 = v->ph[1];
                 int32_t env = v->env;
                 int32_t s4 = v->s[4], s5 = v->s[5], s6 = v->s[6], s7 = v->s[7];
                 trk_note_on(t, 72, 108);
-                if (!v->active || !v->gate || v->stage != 1u ||
+                if (!v || !v->active || !v->gate || v->stage != 1u ||
                     v->env != env || v->ph[0] != ph0 || v->ph[1] != ph1 ||
                     v->s[4] != s4 || v->s[5] != s5 ||
                     v->s[6] != s6 || v->s[7] != s7)
@@ -293,22 +297,30 @@ static render_result_t render_note_transitions(int fenv, int keytrack,
         } else if (b == 160u) {
             /* A pitch jump in POLY mode must allocate a second live voice. */
             trk_note_on(t, 84, 116);
-            if (!t->v[0].active || !t->v[1].active ||
-                t->v[0].note != 72 || t->v[1].note != 84)
-                *events_ok = 0;
+            {
+                voice_t *v72 = find_active_note(t, 72);
+                voice_t *v84 = find_active_note(t, 84);
+                if (!v72 || !v84 || v72 == v84 || !v72->gate || !v84->gate)
+                    *events_ok = 0;
+            }
         } else if (b == 192u) {
+            v = find_active_note(t, 72);
             trk_note_off(t, 72);
-            release_env_at_off = t->v[0].env;
-            if (t->v[0].gate || t->v[0].stage != 3u)
+            if (!v) {
                 *events_ok = 0;
+            } else {
+                release_env_at_off = v->env;
+                if (v->gate || v->stage != 3u)
+                    *events_ok = 0;
+            }
         } else if (b == 224u) {
             /* Reattack during the old release tail; preserve envelope and filter memory. */
-            v = &t->v[0];
+            v = find_active_note(t, 72);
             {
                 int32_t env = v->env;
                 int32_t s4 = v->s[4], s5 = v->s[5], s6 = v->s[6], s7 = v->s[7];
                 uint32_t ph0 = v->ph[0], ph1 = v->ph[1];
-                if (!v->active || v->stage != 3u || env <= 0 ||
+                if (!v || !v->active || v->stage != 3u || env <= 0 ||
                     env >= release_env_at_off)
                     *events_ok = 0;
                 trk_note_on(t, 72, 120);
@@ -320,12 +332,14 @@ static render_result_t render_note_transitions(int fenv, int keytrack,
                     *events_ok = 0;
             }
         } else if (b == 256u) {
+            v = find_active_note(t, 84);
             trk_note_off(t, 84);
-            if (t->v[1].gate || t->v[1].stage != 3u)
+            if (!v || v->gate || v->stage != 3u)
                 *events_ok = 0;
         } else if (b == 320u) {
+            v = find_active_note(t, 72);
             trk_note_off(t, 72);
-            if (t->v[0].gate || t->v[0].stage != 3u)
+            if (!v || v->gate || v->stage != 3u)
                 *events_ok = 0;
         } else if (b == 500u) {
             trk_note_on(t, 60, 100);
