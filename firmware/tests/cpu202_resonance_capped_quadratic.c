@@ -292,27 +292,30 @@ int main(void)
     }
 
     {
-        static const int stress_resonances[] = {0, 64, 96, 127};
+        static const int stress_resonances[] = {64, 72, 76, 80, 84, 88, 92, 96};
         static const int stress_drives[] = {0, 64, 127};
-        unsigned ri, di;
-        puts("long-render stress matrix (note 84, cutoff 70, FENV 63, KTRK 127):");
-        for (ri = 0; ri < sizeof stress_resonances / sizeof stress_resonances[0]; ri++) {
-            for (di = 0; di < sizeof stress_drives / sizeof stress_drives[0]; di++) {
-                cpu202_result_t a = render_cpu202(0, 64, 0, 70,
-                    stress_resonances[ri], stress_drives[di],
-                    63, 127, 84, 12000);
-                printf("RES %3d DRIVE %3d: clamp_hits=%llu max_state=%ld peak=%ld\\n",
-                    stress_resonances[ri], stress_drives[di],
-                    (unsigned long long)a.clamp_hits,
-                    (long)a.max_state, (long)a.peak);
-                if (a.peak >= 2000000 || a.max_state >= 150000 || a.clamp_hits != 0)
-                    failures++;
+        static const int stress_mods[][2] = {{0, 64}, {63, 127}};
+        unsigned ri, di, mi;
+        puts("long-render stress matrix (note 84; modulation: FENV/KTRK 0/64 or 63/127):");
+        for (mi = 0; mi < sizeof stress_mods / sizeof stress_mods[0]; mi++) {
+            for (ri = 0; ri < sizeof stress_resonances / sizeof stress_resonances[0]; ri++) {
+                for (di = 0; di < sizeof stress_drives / sizeof stress_drives[0]; di++) {
+                    cpu202_result_t r = render_cpu202(0, 64, 0, 70,
+                        stress_resonances[ri], stress_drives[di],
+                        stress_mods[mi][0], stress_mods[mi][1], 84, 12000);
+                    printf("FENV %2d KTRK %3d RES %3d DRIVE %3d: clamp_hits=%llu max_state=%ld peak=%ld\\n",
+                        stress_mods[mi][0], stress_mods[mi][1],
+                        stress_resonances[ri], stress_drives[di],
+                        (unsigned long long)r.clamp_hits,
+                        (long)r.max_state, (long)r.peak);
+                    if (r.peak >= 2000000 || r.max_state >= 150000 || r.clamp_hits != 0)
+                        failures++;
+                }
             }
         }
         check(failures == 0,
               "long-render stress matrix has no filter-state clamp hits");
     }
-
 
     printf("\nCPU202 host tests: %s (%d failures)\n",
            failures ? "FAILED" : "PASSED", failures);
