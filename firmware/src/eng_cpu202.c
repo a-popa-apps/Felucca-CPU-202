@@ -19,18 +19,43 @@ static void cpu202_note_on(track_t *t, voice_t *v)
         v->ph[1] = 0x80000000u;
 }
 
-/* SVF_G is the shared, sample-rate-specific tangent table. Convert its
-   Q12 tangent to a bounded one-pole coefficient in Q15. */
-static inline int32_t cpu202_alpha(int32_t cutoff)
+/* Two TPT-SVF sections form a fourth-order Butterworth low-pass.
+ * Their Q values (0.5412 and 1.3065) produce a maximally-flat 4-pole
+ * response at zero resonance. A bounded global feedback path supplies the
+ * resonant emphasis; output gain compensates the DC loss from feedback.
+ *
+ * This is a stable, calibrated digital approximation, not a component-level
+ * IR3109/BA662 circuit model. */
+#define CPU202_K_BUTTERWORTH_1 7560 /* 1 / 0.5412, Q12 */
+#define CPU202_K_BUTTERWORTH_2 3135 /* 1 / 1.3065, Q12 */
+#define CPU202_RESONANCE_MAX   39321 /* 1.20 in Q15; below 4-pole loop instability */
+
+static inline int32_t cpu202_resonance(int32_t value)
 {
-    uint32_t i = (uint32_t)clamp(cutoff >> 8, 0, 127);
-    uint32_t g = (uint32_t)SVF_G[i];
-    if (i < 127u)
-        g += (uint32_t)(((int32_t)SVF_G[i + 1u] - (int32_t)g) *
-                        (cutoff & 255) >> 8);
-    if (g > 32768u)
-        g = 32768u;
-    return (int32_t)((g << 15) / (4096u + g));
+    return (value * CPU202_RESONANCE_MAX + 63) / 127;
+}
+
+static inline void cpu202_filter_coeff(tsvf_t *a, tsvf_t *b,
+                                       int32_t cutoff)
+{
+    tsvf_coef_k(a, cutoff, CPU202_K_BUTTERWORTH_1);
+    tsvf_coef_k(b, cutoff, CPU202_K_BUTTERWORTH_2);
+}
+
+static inline int32_t cpu202_filter_sample(int32_t input,
+                                           const tsvf_t *a,
+                                           const tsvf_t *b,
+                                           int32_t *s1, int32_t *s2,
+                                           int32_t *s3, int32_t *s4,
+                                           int32_t resonance)
+{
+    int32_t feedback = (int32_t)(((int64_t)*s4 * resonance) >> 15);
+    int32_t x = clamp(input - feedback, -120000, 120000);
+    int32_t y = tsvf_lp(a, x, s1, s2);
+    y = tsvf_lp(b, y, s3, s4);
+    /* Preserve low-frequency level as resonance increases. */
+    y = (int32_t)(((int64_t)y * (32768 + resonance)) >> 15);
+    return softclip(y);
 }
 
 static void cpu202_render(track_t *t, voice_t *v, int32_t *out, uint32_t n,
@@ -42,9 +67,9 @@ static void cpu202_render(track_t *t, voice_t *v, int32_t *out, uint32_t n,
     uint32_t subinc = inc >> 1;
     uint32_t pw = 0x80000000u + ((uint32_t)(p[P_E1] - 64) << 24);
     int32_t s1 = v->s[4], s2 = v->s[5], s3 = v->s[6], s4 = v->s[7];
+    tsvf_t filter_a, filter_b;
     int32_t cutoff;
-    int32_t alpha;
-    int32_t resonance = p[P_E4] * 245 / 127; /* feedback, capped below unity */
+    int32_t resonance = cpu202_resonance(p[P_E4]);
     int32_t drive = p[P_E5];
     int32_t submix = p[P_E2] * 258;
     int32_t mainmix = 32767 - submix;
@@ -54,10 +79,10 @@ static void cpu202_render(track_t *t, voice_t *v, int32_t *out, uint32_t n,
     cutoff = (p[P_E3] << 8) + m->cutoff +
              ((p[P_E6] * m->envq15) >> 7) +
              (int32_t)(((int64_t)keytrack * (v->pitch16 - 60 * 16) * 16) / 127);
-    alpha = cpu202_alpha(cutoff);
+    cpu202_filter_coeff(&filter_a, &filter_b, cutoff);
 
     for (i = 0; i < n; i++) {
-        int32_t osc, sub, x, fb, y;
+        int32_t osc, sub, x, y;
         if (p[P_E0] == 1)
             osc = osc_pulse(ph, inc, pw);
         else
@@ -68,13 +93,8 @@ static void cpu202_render(track_t *t, voice_t *v, int32_t *out, uint32_t n,
         x = mulq15(osc, mainmix) + mulq15(sub, submix);
         if (drive)
             x = softclip(x + ((x * drive) >> 7));
-        fb = (int32_t)(((int64_t)s4 * resonance) >> 8);
-        x = clamp(x - fb, -120000, 120000);
-        s1 += (int32_t)(((int64_t)(x - s1) * alpha) >> 15);
-        s2 += (int32_t)(((int64_t)(s1 - s2) * alpha) >> 15);
-        s3 += (int32_t)(((int64_t)(s2 - s3) * alpha) >> 15);
-        s4 += (int32_t)(((int64_t)(s3 - s4) * alpha) >> 15);
-        y = softclip(s4);
+        y = cpu202_filter_sample(x, &filter_a, &filter_b,
+                                 &s1, &s2, &s3, &s4, resonance);
         out[i] += voice_amp(y, m, i) * 2;
     }
     v->ph[0] = ph;
