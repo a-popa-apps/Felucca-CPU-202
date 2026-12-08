@@ -398,6 +398,242 @@ static render_result_t render_note_transitions(int fenv, int keytrack,
     return r;
 }
 
+
+/*
+ * Long-form single-voice phrase stress. CPU-202 exposes one voice, so
+ * "overlapping release tails" here means repeatedly reattacking that voice
+ * before its prior release has ended, while oscillator/filter memory carries
+ * across the retrigger. The phrase repeats for 8 cycles (6144 control blocks).
+ */
+static render_result_t render_long_phrase(int fenv, int keytrack,
+                                          int resonance, int drive,
+                                          int *events_ok)
+{
+    track_t *t = &trk[0];
+    int32_t out[CTL];
+    render_result_t r = {14695981039346656037ull, 0, INT32_MAX, INT32_MIN,
+                         INT32_MAX, INT32_MIN, 0, 0};
+    uint32_t b, i, k;
+    int32_t reattack_env = -1;
+    uint32_t reattack_at = UINT32_MAX;
+    voice_t *v;
+
+    memset(t, 0, sizeof *t);
+    memset(&song, 0, sizeof song);
+    MOD_W_CLEAR();
+    filter_clamp_hits = 0;
+
+    t->engine = ENGI_CPU202;
+    t->eng_req = ENGI_CPU202;
+    t->p[P_VOICE] = V_POLY;
+    t->p[P_ATK] = 38;
+    t->p[P_DEC] = 54;
+    t->p[P_SUS] = 76;
+    t->p[P_REL] = 48;
+    t->p[P_LRATE] = 103;
+    t->p[P_LWAVE] = 1;
+    t->p[P_LSYNC] = 0;
+    t->p[P_LFADE] = 0;
+    t->p[P_LPOL] = 0;
+    t->p[P_LD_FLT] = 40;
+    t->p[P_ED_FLT] = 48;
+    t->p[P_LD_PIT] = 18;
+    t->p[P_ED_PIT] = 12;
+    t->p[P_E0] = 0;
+    t->p[P_E1] = 64;
+    t->p[P_E2] = 0;
+    t->p[P_E3] = 50;
+    t->p[P_E4] = resonance;
+    t->p[P_E5] = drive;
+    t->p[P_E6] = fenv;
+    t->p[P_E7] = keytrack;
+    t->p[P_M1SRC] = MS_LFO;
+    t->p[P_M1DST] = MD_CUT;
+    t->p[P_M1AMT] = 32;
+    t->p[P_M2SRC] = MS_ENV;
+    t->p[P_M2DST] = MD_CUT;
+    t->p[P_M2AMT] = 32;
+    t->lfo_fade = 32767;
+    *events_ok = 1;
+
+    for (b = 0; b < 6144u; b++) {
+        uint32_t cycle = b / 768u;
+        uint32_t phase = b % 768u;
+        uint32_t a = 48u + (cycle % 4u) * 2u;
+        uint32_t n_b = a + 12u, n_c = a - 12u, n_d = a + 24u;
+        uint32_t n_e = a + 7u, n_f = a + 19u, n_g = a - 7u;
+
+        if (b == reattack_at) {
+            v = find_active_note(t, t->v[0].note);
+            if (!v || !v->gate || v->stage != 1u || v->env <= reattack_env)
+                *events_ok = 0;
+            reattack_at = UINT32_MAX;
+        }
+
+        if (phase == 0u) {
+            /* New phrase begins while the previous phrase may still be releasing. */
+            trk_note_on(t, a, 118);
+            v = find_active_note(t, a);
+            if (!v || !v->gate)
+                *events_ok = 0;
+        } else if (phase == 64u) {
+            /* Held same-note retrigger: attack restarts from current level. */
+            v = find_active_note(t, a);
+            if (!v) {
+                *events_ok = 0;
+            } else {
+                uint32_t ph0 = v->ph[0], ph1 = v->ph[1];
+                int32_t env = v->env, s4 = v->s[4], s5 = v->s[5];
+                int32_t s6 = v->s[6], s7 = v->s[7];
+                trk_note_on(t, a, 105);
+                if (!v->gate || v->stage != 1u || v->env != env ||
+                    v->ph[0] != ph0 || v->ph[1] != ph1 ||
+                    v->s[4] != s4 || v->s[5] != s5 ||
+                    v->s[6] != s6 || v->s[7] != s7)
+                    *events_ok = 0;
+            }
+        } else if (phase == 128u) {
+            trk_note_on(t, n_b, 116); /* rapid pitch change while gate remains high */
+            v = find_active_note(t, n_b);
+            if (!v || !v->gate || v->pitch16 != (int32_t)n_b * 16)
+                *events_ok = 0;
+        } else if (phase == 144u) {
+            trk_note_off(t, a);       /* stale note-off must not release the new pitch */
+            v = find_active_note(t, n_b);
+            if (!v || !v->gate)
+                *events_ok = 0;
+        } else if (phase == 192u) {
+            v = find_active_note(t, n_b);
+            trk_note_off(t, n_b);
+            if (!v || v->gate || v->stage != 3u)
+                *events_ok = 0;
+        } else if (phase == 200u) {
+            /* Reattack only 8 blocks into release; require genuine release-tail overlap. */
+            v = find_active_note(t, n_b);
+            if (!v || v->stage != 3u || v->env <= 0) {
+                *events_ok = 0;
+            } else {
+                int32_t env = v->env, s4 = v->s[4], s5 = v->s[5];
+                int32_t s6 = v->s[6], s7 = v->s[7];
+                uint32_t ph0 = v->ph[0], ph1 = v->ph[1];
+                trk_note_on(t, n_c, 120);
+                v = find_active_note(t, n_c);
+                if (!v || !v->gate || v->stage != 1u || v->env != env ||
+                    v->ph[0] != ph0 || v->ph[1] != ph1 ||
+                    v->s[4] != s4 || v->s[5] != s5 ||
+                    v->s[6] != s6 || v->s[7] != s7) {
+                    *events_ok = 0;
+                } else {
+                    reattack_env = env;
+                    reattack_at = b + 1u;
+                }
+            }
+        } else if (phase == 208u) {
+            trk_note_on(t, n_d, 124); /* rapid second pitch change, 8 blocks later */
+            v = find_active_note(t, n_d);
+            if (!v || !v->gate)
+                *events_ok = 0;
+        } else if (phase == 216u) {
+            trk_note_off(t, n_c);      /* stale off after another pitch jump */
+            v = find_active_note(t, n_d);
+            if (!v || !v->gate)
+                *events_ok = 0;
+        } else if (phase == 224u) {
+            trk_note_off(t, n_d);
+            v = find_active_note(t, n_d);
+            if (!v || v->gate || v->stage != 3u)
+                *events_ok = 0;
+        } else if (phase == 232u) {
+            v = find_active_note(t, n_d);
+            if (!v || v->stage != 3u || v->env <= 0) {
+                *events_ok = 0;
+            } else {
+                int32_t env = v->env, s4 = v->s[4], s5 = v->s[5];
+                int32_t s6 = v->s[6], s7 = v->s[7];
+                uint32_t ph0 = v->ph[0], ph1 = v->ph[1];
+                trk_note_on(t, n_e, 120);
+                v = find_active_note(t, n_e);
+                if (!v || !v->gate || v->stage != 1u || v->env != env ||
+                    v->ph[0] != ph0 || v->ph[1] != ph1 ||
+                    v->s[4] != s4 || v->s[5] != s5 ||
+                    v->s[6] != s6 || v->s[7] != s7) {
+                    *events_ok = 0;
+                } else {
+                    reattack_env = env;
+                    reattack_at = b + 1u;
+                }
+            }
+        } else if (phase == 248u) {
+            trk_note_on(t, n_f, 127);
+            v = find_active_note(t, n_f);
+            if (!v || !v->gate)
+                *events_ok = 0;
+        } else if (phase == 256u) {
+            trk_note_off(t, n_e);      /* stale off cannot kill n_f */
+            v = find_active_note(t, n_f);
+            if (!v || !v->gate)
+                *events_ok = 0;
+        } else if (phase == 264u) {
+            trk_note_off(t, n_f);
+            v = find_active_note(t, n_f);
+            if (!v || v->gate || v->stage != 3u)
+                *events_ok = 0;
+        } else if (phase == 384u) {
+            /* Another reattack after a longer release interval. */
+            v = find_active_note(t, n_f);
+            if (!v || v->stage != 3u || v->env <= 0) {
+                *events_ok = 0;
+            } else {
+                int32_t env = v->env;
+                trk_note_on(t, n_g, 112);
+                v = find_active_note(t, n_g);
+                if (!v || !v->gate || v->stage != 1u || v->env != env) {
+                    *events_ok = 0;
+                } else {
+                    reattack_env = env;
+                    reattack_at = b + 1u;
+                }
+            }
+        } else if (phase == 448u) {
+            trk_note_off(t, n_g);
+            v = find_active_note(t, n_g);
+            if (!v || v->gate || v->stage != 3u)
+                *events_ok = 0;
+        }
+
+        memset(out, 0, sizeof out);
+        mod_begin(t);
+        track_render(t, out, CTL);
+        mod_end(t);
+#if FELUCCA_CPU2
+        track_lfo_end(t);
+#endif
+
+        for (i = 0; i < CTL; i++) {
+            uint32_t x = (uint32_t)out[i];
+            int32_t aout = x & 0x80000000u ? (int32_t)(~x + 1u) : (int32_t)x;
+            for (k = 0; k < 4u; k++) {
+                r.hash ^= (x >> (8u * k)) & 0xffu;
+                r.hash *= 1099511628211ull;
+            }
+            if (aout > r.peak) r.peak = aout;
+        }
+        v = &t->v[0];
+        if (v->active) {
+            if (v->env < r.env_min) r.env_min = v->env;
+            if (v->env > r.env_max) r.env_max = v->env;
+            for (k = 4; k < 8u; k++) {
+                int32_t aout = v->s[k] < 0 ? -v->s[k] : v->s[k];
+                if (aout > r.state_max) r.state_max = aout;
+            }
+        }
+    }
+    if (reattack_at != UINT32_MAX)
+        *events_ok = 0;
+    r.clamp_hits = filter_clamp_hits;
+    return r;
+}
+
 int main(void)
 {
     const uint32_t blocks = 2400;
@@ -652,6 +888,59 @@ int main(void)
         check(tested == 108, "note transition matrix executes all 108 combinations");
         check(events_ok_all, "production note-on/off, retrigger preservation and release-tail reattack behave correctly");
         check(render_ok, "note transition renders remain non-silent, bounded and clamp-free");
+    }
+
+
+    /*
+     * Long phrase regression: eight 768-block phrases per case. Every phrase
+     * includes held retriggers, rapid pitch jumps, stale note-offs, short note
+     * gates and reattacks while the previous release tail is still sounding.
+     * Full host LFO/ENV + matrix cutoff modulation remains active throughout.
+     */
+    {
+        static const int fenvs[] = {-64, 0, 63};
+        static const int keytracks[] = {0, 64, 127};
+        static const int resonances[] = {84, 96};
+        static const int drives[] = {64, 127};
+        uint32_t fi, ki, ri, di, tested = 0;
+        int events_ok_all = 1, render_ok = 1;
+        int32_t global_peak = 0, global_state = 0;
+        uint64_t global_clamps = 0;
+        puts("\nproduction long-phrase stress "
+             "(3 FENV x 3 KTRK x 2 RES x 2 DRIVE; 6144 blocks/case):");
+        for (fi = 0; fi < sizeof fenvs / sizeof fenvs[0]; fi++) {
+            for (ki = 0; ki < sizeof keytracks / sizeof keytracks[0]; ki++) {
+                for (ri = 0; ri < sizeof resonances / sizeof resonances[0]; ri++) {
+                    for (di = 0; di < sizeof drives / sizeof drives[0]; di++) {
+                        int event_ok;
+                        render_result_t x = render_long_phrase(
+                            fenvs[fi], keytracks[ki], resonances[ri],
+                            drives[di], &event_ok);
+                        tested++;
+                        if (!event_ok) events_ok_all = 0;
+                        if (x.peak <= 0 || x.peak >= 2000000 ||
+                            x.state_max >= 150000 || x.clamp_hits != 0)
+                            render_ok = 0;
+                        if (x.peak > global_peak) global_peak = x.peak;
+                        if (x.state_max > global_state) global_state = x.state_max;
+                        global_clamps += x.clamp_hits;
+                        if (!event_ok || x.peak <= 0 || x.peak >= 2000000 ||
+                            x.state_max >= 150000 || x.clamp_hits != 0)
+                            printf("  FAIL FENV%+d KTRK%d RES%d DRIVE%d "
+                                   "events=%d peak=%ld state=%ld clamps=%llu\n",
+                                   fenvs[fi], keytracks[ki], resonances[ri],
+                                   drives[di], event_ok, (long)x.peak,
+                                   (long)x.state_max, (unsigned long long)x.clamp_hits);
+                    }
+                }
+            }
+        }
+        printf("  cases=%u global_peak=%ld global_state=%ld total_clamps=%llu\n",
+               tested, (long)global_peak, (long)global_state,
+               (unsigned long long)global_clamps);
+        check(tested == 36, "long-phrase matrix executes all 36 combinations");
+        check(events_ok_all, "long phrases preserve release-tail retriggers and rapid note-event semantics");
+        check(render_ok, "long-phrase renders remain non-silent, bounded and clamp-free");
     }
 
     printf("\nCPU202 track_render integration: %s (%d failures)\n",
