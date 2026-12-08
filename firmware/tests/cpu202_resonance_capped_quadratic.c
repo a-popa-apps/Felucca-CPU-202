@@ -225,23 +225,23 @@ int main(void)
         env_accented = render_cpu202_with_host_cutoff(0, 64, 0, 50, 84, 127,
                                                        0, 0, 84, env_accent, 12000);
 
-        printf("host cutoff modulation (base cutoff=50, RES=84, DRIVE=127):\\n");
-        printf("  base          offset=%6ld hash=%016llx state=%ld clamp_hits=%llu\\n",
+        printf("host cutoff modulation (base cutoff=50, RES=84, DRIVE=127):\n");
+        printf("  base          offset=%6ld hash=%016llx state=%ld clamp_hits=%llu\n",
                (long)0, (unsigned long long)base.hash, (long)base.max_state,
                (unsigned long long)base.clamp_hits);
-        printf("  P_ED_FLT      offset=%6ld hash=%016llx state=%ld clamp_hits=%llu\\n",
+        printf("  P_ED_FLT      offset=%6ld hash=%016llx state=%ld clamp_hits=%llu\n",
                (long)env_mod, (unsigned long long)env.hash, (long)env.max_state,
                (unsigned long long)env.clamp_hits);
-        printf("  P_LD_FLT +    offset=%6ld hash=%016llx state=%ld clamp_hits=%llu\\n",
+        printf("  P_LD_FLT +    offset=%6ld hash=%016llx state=%ld clamp_hits=%llu\n",
                (long)lfo_up, (unsigned long long)lfo_positive.hash,
                (long)lfo_positive.max_state, (unsigned long long)lfo_positive.clamp_hits);
-        printf("  P_LD_FLT -    offset=%6ld hash=%016llx state=%ld clamp_hits=%llu\\n",
+        printf("  P_LD_FLT -    offset=%6ld hash=%016llx state=%ld clamp_hits=%llu\n",
                (long)lfo_down, (unsigned long long)lfo_negative.hash,
                (long)lfo_negative.max_state, (unsigned long long)lfo_negative.clamp_hits);
-        printf("  accent        offset=%6ld hash=%016llx state=%ld clamp_hits=%llu\\n",
+        printf("  accent        offset=%6ld hash=%016llx state=%ld clamp_hits=%llu\n",
                (long)accent, (unsigned long long)accented.hash,
                (long)accented.max_state, (unsigned long long)accented.clamp_hits);
-        printf("  env + accent  offset=%6ld hash=%016llx state=%ld clamp_hits=%llu\\n",
+        printf("  env + accent  offset=%6ld hash=%016llx state=%ld clamp_hits=%llu\n",
                (long)env_accent, (unsigned long long)env_accented.hash,
                (long)env_accented.max_state, (unsigned long long)env_accented.clamp_hits);
 
