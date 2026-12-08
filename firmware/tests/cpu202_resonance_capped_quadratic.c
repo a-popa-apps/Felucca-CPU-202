@@ -18,7 +18,7 @@ static void cpu202_test_state_hit(int32_t state)
 
 #define CPU202_FILTER_STATE_HIT(state) cpu202_test_state_hit(state)
 #ifndef CPU202_EXPERIMENT_MAPPING
-#define CPU202_EXPERIMENT_MAPPING 1
+#define CPU202_EXPERIMENT_MAPPING 2
 #endif
 #define CPU202_RESONANCE_MAX 39321
 #define CPU202_FILTER_STATE_HIT(state) cpu202_test_state_hit(state)
