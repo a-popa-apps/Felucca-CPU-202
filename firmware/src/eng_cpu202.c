@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only
- * CPU-202: first-pass mono oscillator and four-stage low-pass prototype.
+ * CPU-202: mono oscillator and fourth-order TPT low-pass approximation.
  *
  * The four cascaded nonlinear one-pole stages are an engineering prototype,
  * not a claim of a component-accurate Roland IR3109/BA662 model. The filter
@@ -24,11 +24,11 @@ static void cpu202_note_on(track_t *t, voice_t *v)
  * response at zero resonance. A bounded global feedback path supplies the
  * resonant emphasis; output gain compensates the DC loss from feedback.
  *
- * This is a stable, calibrated digital approximation, not a component-level
+ * This is a bounded digital approximation, not a component-level
  * IR3109/BA662 circuit model. */
 #define CPU202_K_BUTTERWORTH_1 7560 /* 1 / 0.5412, Q12 */
 #define CPU202_K_BUTTERWORTH_2 3135 /* 1 / 1.3065, Q12 */
-#define CPU202_RESONANCE_MAX   39321 /* 1.20 in Q15; below 4-pole loop instability */
+#define CPU202_RESONANCE_MAX   39321 /* 1.20 in Q15; below nominal linear loop threshold */
 
 static inline int32_t cpu202_resonance(int32_t value)
 {
