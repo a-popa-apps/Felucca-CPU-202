@@ -182,6 +182,32 @@ int main(void)
     }
 
 
+
+    {
+        static const int cutoffs[] = {20, 64, 110};
+        static const int res_values[] = {64, 72, 76, 80, 84, 88, 92, 96};
+        static const int drives[] = {0, 64, 127};
+        unsigned ri, di, ci, wi, si;
+        uint64_t total_hits[8][3] = {{0}};
+        int32_t maximum_state[8][3] = {{0}};
+        int32_t maximum_peak[8][3] = {{0}};
+        for (wi=0; wi<2; wi++) for (ci=0; ci<3; ci++)
+        for (ri=0; ri<8; ri++) for (di=0; di<3; di++) for (si=0; si<2; si++) {
+            cpu202_result_t r=render_cpu202((int)wi,64,si?127:0,cutoffs[ci],
+                 res_values[ri],drives[di],0,64,ci==0?36:(ci==1?60:84),240);
+            total_hits[ri][di]+=r.clamp_hits;
+            if(r.max_state>maximum_state[ri][di]) maximum_state[ri][di]=r.max_state;
+            if(r.peak>maximum_peak[ri][di]) maximum_peak[ri][di]=r.peak;
+        }
+        puts("fine resonance threshold sweep (all wave/cutoff/sub combinations):");
+        for(ri=0;ri<8;ri++)
+            printf("RES %3d: hits %10llu %10llu %10llu | state %6ld %6ld %6ld | peak %6ld %6ld %6ld\\n",
+                res_values[ri],(unsigned long long)total_hits[ri][0],
+                (unsigned long long)total_hits[ri][1],(unsigned long long)total_hits[ri][2],
+                (long)maximum_state[ri][0],(long)maximum_state[ri][1],(long)maximum_state[ri][2],
+                (long)maximum_peak[ri][0],(long)maximum_peak[ri][1],(long)maximum_peak[ri][2]);
+    }
+
     {
         static const int cutoffs[] = {20, 64, 110};
         static const int resonances[] = {0, 32, 64, 80, 96, 112, 127};
