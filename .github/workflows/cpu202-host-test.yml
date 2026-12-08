@@ -38,6 +38,15 @@ jobs:
 
       - name: Run CPU-202 resonance regression
         run: /tmp/cpu202-resonance
+      - name: Compile experimental four-stage filter cascade
+        run: |
+          cc -std=c99 -O2 -Wall -Wextra \
+            -o /tmp/cpu202-ladder-experiment \
+            firmware/tests/cpu202_ladder_experiment.c -lm
+
+      - name: Run experimental four-stage filter cascade
+        run: /tmp/cpu202-ladder-experiment
+
       - name: Compile dual-core production track_render integration regression
         run: |
           cc -std=c99 -O2 -Wall -Wextra -ffunction-sections -fdata-sections \
