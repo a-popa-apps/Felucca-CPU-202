@@ -36,3 +36,13 @@ jobs:
 
       - name: Run CPU-202 resonance regression
         run: /tmp/cpu202-resonance
+      - name: Compile production track_render integration regression
+        run: |
+          cc -std=c99 -O2 -Wall -Wextra -ffunction-sections -fdata-sections \
+            -Ifirmware/engines/build \
+            -Wl,--gc-sections \
+            -o /tmp/cpu202-track-render \
+            firmware/tests/cpu202_track_render_host.c -lm
+
+      - name: Run production track_render integration regression
+        run: /tmp/cpu202-track-render
