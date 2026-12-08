@@ -283,12 +283,14 @@ static render_result_t render_note_transitions(int fenv, int keytrack,
         } else if (b == 96u) {
             /* Same pitch while held: a true retrigger, not a second voice. */
             v = find_active_note(t, 72);
-            {
+            if (!v) {
+                *events_ok = 0;
+            } else {
                 uint32_t ph0 = v->ph[0], ph1 = v->ph[1];
                 int32_t env = v->env;
                 int32_t s4 = v->s[4], s5 = v->s[5], s6 = v->s[6], s7 = v->s[7];
                 trk_note_on(t, 72, 108);
-                if (!v || !v->active || !v->gate || v->stage != 1u ||
+                if (!v->active || !v->gate || v->stage != 1u ||
                     v->env != env || v->ph[0] != ph0 || v->ph[1] != ph1 ||
                     v->s[4] != s4 || v->s[5] != s5 ||
                     v->s[6] != s6 || v->s[7] != s7)
@@ -316,11 +318,13 @@ static render_result_t render_note_transitions(int fenv, int keytrack,
         } else if (b == 224u) {
             /* Reattack during the old release tail; preserve envelope and filter memory. */
             v = find_active_note(t, 72);
-            {
+            if (!v) {
+                *events_ok = 0;
+            } else {
                 int32_t env = v->env;
                 int32_t s4 = v->s[4], s5 = v->s[5], s6 = v->s[6], s7 = v->s[7];
                 uint32_t ph0 = v->ph[0], ph1 = v->ph[1];
-                if (!v || !v->active || v->stage != 3u || env <= 0 ||
+                if (!v->active || v->stage != 3u || env <= 0 ||
                     env >= release_env_at_off)
                     *events_ok = 0;
                 trk_note_on(t, 72, 120);
