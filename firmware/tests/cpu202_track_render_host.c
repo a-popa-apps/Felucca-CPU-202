@@ -437,7 +437,7 @@ static render_result_t render_long_phrase(int fenv, int keytrack,
     t->p[P_ATK] = 38;
     t->p[P_DEC] = 54;
     t->p[P_SUS] = 76;
-    t->p[P_REL] = 48;
+    t->p[P_REL] = 96; /* deliberately long tail for the later reattack */
     t->p[P_LRATE] = 103;
     t->p[P_LWAVE] = 1;
     t->p[P_LSYNC] = 0;
