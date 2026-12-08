@@ -8,6 +8,7 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
+#include <math.h>
 
 #ifndef FELUCCA_CPU2
 #define FELUCCA_CPU2 1
