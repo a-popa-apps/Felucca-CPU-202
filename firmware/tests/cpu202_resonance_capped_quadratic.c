@@ -292,11 +292,28 @@ int main(void)
     }
 
     {
-        cpu202_result_t a = render_cpu202(0, 64, 0, 70, 127, 127,
-                                          63, 127, 84, 12000);
-        check(a.peak < 2000000 && a.max_state < 200000,
-              "long maximum-stress render remains bounded");
-        printf("stress peak=%ld max_filter_state=%ld\n",
+        static const int stress_resonances[] = {0, 64, 96, 127};
+        static const int stress_drives[] = {0, 64, 127};
+        unsigned ri, di;
+        puts("long-render stress matrix (note 84, cutoff 70, FENV 63, KTRK 127):");
+        for (ri = 0; ri < sizeof stress_resonances / sizeof stress_resonances[0]; ri++) {
+            for (di = 0; di < sizeof stress_drives / sizeof stress_drives[0]; di++) {
+                cpu202_result_t a = render_cpu202(0, 64, 0, 70,
+                    stress_resonances[ri], stress_drives[di],
+                    63, 127, 84, 12000);
+                printf("RES %3d DRIVE %3d: clamp_hits=%llu max_state=%ld peak=%ld\\n",
+                    stress_resonances[ri], stress_drives[di],
+                    (unsigned long long)a.clamp_hits,
+                    (long)a.max_state, (long)a.peak);
+                if (a.peak >= 2000000 || a.max_state >= 150000 || a.clamp_hits != 0)
+                    failures++;
+            }
+        }
+        check(failures == 0,
+              "long-render stress matrix has no filter-state clamp hits");
+    }
+
+    printf("stress peak=%ld max_filter_state=%ld\n",
                (long)a.peak, (long)a.max_state);
     }
 
