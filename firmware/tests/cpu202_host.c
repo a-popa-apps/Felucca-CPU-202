@@ -8,6 +8,15 @@
 #include "../engines/tests/fe_host.c"
 #undef main
 
+static uint64_t cpu202_filter_clamp_hits;
+
+static void cpu202_test_state_hit(int32_t state)
+{
+    if (state == 150000 || state == -150000)
+        cpu202_filter_clamp_hits++;
+}
+
+#define CPU202_FILTER_STATE_HIT(state) cpu202_test_state_hit(state)
 #include "../src/eng_cpu202.c"
 
 #include <limits.h>
@@ -18,6 +27,7 @@ typedef struct {
     uint64_t energy;
     int32_t peak;
     int32_t max_state;
+    uint64_t clamp_hits;
 } cpu202_result_t;
 
 static int failures;
@@ -43,11 +53,12 @@ static cpu202_result_t render_cpu202(int wave, int pw, int sub,
     voice_t *v = &t->v[0];
     vmod_t m;
     int32_t out[CTL];
-    cpu202_result_t r = {14695981039346656037ull, 0, 0, 0};
+    cpu202_result_t r = {14695981039346656037ull, 0, 0, 0, 0};
     uint32_t b, i, k;
 
     memset(t, 0, sizeof *t);
     memset(&m, 0, sizeof m);
+    cpu202_filter_clamp_hits = 0;
 
     t->p[P_E0] = (int16_t)wave;
     t->p[P_E1] = (int16_t)pw;
@@ -96,6 +107,7 @@ static cpu202_result_t render_cpu202(int wave, int pw, int sub,
                 r.max_state = a;
         }
     }
+    r.clamp_hits = cpu202_filter_clamp_hits;
     return r;
 }
 
@@ -163,6 +175,53 @@ int main(void)
         check(resonant.peak < 2000000 && resonant.max_state < 200000,
               wave ? "PULSE: maximum resonance remains bounded" :
                      "SAW: maximum resonance remains bounded");
+    }
+
+
+    {
+        static const int cutoffs[] = {20, 64, 110};
+        static const int resonances[] = {0, 32, 64, 96, 127};
+        static const int drives[] = {0, 64, 127};
+        static const int subs[] = {0, 127};
+        uint64_t normal_hits = 0, extreme_hits = 0;
+        uint64_t cases = 0;
+        int32_t max_state = 0, max_peak = 0;
+        unsigned wi, ci, ri, di, si;
+
+        for (wi = 0; wi < 2; wi++) {
+            for (ci = 0; ci < sizeof cutoffs / sizeof cutoffs[0]; ci++) {
+                for (ri = 0; ri < sizeof resonances / sizeof resonances[0]; ri++) {
+                    for (di = 0; di < sizeof drives / sizeof drives[0]; di++) {
+                        for (si = 0; si < sizeof subs / sizeof subs[0]; si++) {
+                            cpu202_result_t r = render_cpu202(
+                                (int)wi, 64, subs[si], cutoffs[ci],
+                                resonances[ri], drives[di], 0, 64,
+                                (ci == 0 ? 36 : (ci == 1 ? 60 : 84)), 240);
+                            cases++;
+                            if (resonances[ri] <= 64 && drives[di] <= 64)
+                                normal_hits += r.clamp_hits;
+                            else
+                                extreme_hits += r.clamp_hits;
+                            if (r.max_state > max_state)
+                                max_state = r.max_state;
+                            if (r.peak > max_peak)
+                                max_peak = r.peak;
+                            if (r.peak >= 2000000 || r.max_state > 150000)
+                                failures++;
+                        }
+                    }
+                }
+            }
+        }
+        check(normal_hits == 0,
+              "parameter sweep: no filter-state clamp hits at moderate resonance/drive");
+        check(max_peak < 2000000 && max_state <= 150000,
+              "parameter sweep: output and filter states remain bounded");
+        printf("parameter sweep: cases=%llu moderate_clamp_hits=%llu extreme_clamp_hits=%llu max_state=%ld max_output=%ld\\n",
+               (unsigned long long)cases,
+               (unsigned long long)normal_hits,
+               (unsigned long long)extreme_hits,
+               (long)max_state, (long)max_peak);
     }
 
     {
