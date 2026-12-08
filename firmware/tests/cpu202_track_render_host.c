@@ -95,7 +95,8 @@ static void check(int ok, const char *name)
         failures++;
 }
 
-static render_result_t render_track(int fixed_routes, int matrix_lfo, int matrix_env,
+static render_result_t render_track(int fixed_depth, int matrix_lfo, int matrix_env,
+                                    int matrix_depth, int resonance, int drive,
                                     uint32_t blocks)
 {
     track_t *t = &trk[0];
@@ -121,27 +122,27 @@ static render_result_t render_track(int fixed_routes, int matrix_lfo, int matrix
     t->p[P_LSYNC] = 0;
     t->p[P_LFADE] = 0;
     t->p[P_LPOL] = 0;
-    t->p[P_LD_FLT] = fixed_routes ? 40 : 0;
-    t->p[P_ED_FLT] = fixed_routes ? 48 : 0;
+    t->p[P_LD_FLT] = fixed_depth * 40 / 127;
+    t->p[P_ED_FLT] = fixed_depth * 48 / 127;
 
     t->p[P_E0] = 0;             /* SAW */
     t->p[P_E1] = 64;
     t->p[P_E2] = 0;
     t->p[P_E3] = 50;
-    t->p[P_E4] = 84;
-    t->p[P_E5] = 127;
+    t->p[P_E4] = resonance;
+    t->p[P_E5] = drive;
     t->p[P_E6] = 0;             /* CPU-202 FENV off: isolate host fixed routing */
     t->p[P_E7] = 0;             /* CPU-202 KTRK off */
 
     if (matrix_lfo) {
         t->p[P_M1SRC] = MS_LFO;
         t->p[P_M1DST] = MD_CUT;
-        t->p[P_M1AMT] = 32;
+        t->p[P_M1AMT] = matrix_depth * 32 / 127;
     }
     if (matrix_env) {
         t->p[P_M2SRC] = MS_ENV;
         t->p[P_M2DST] = MD_CUT;
-        t->p[P_M2AMT] = 32;
+        t->p[P_M2AMT] = matrix_depth * 32 / 127;
     }
 
     v->active = 1;
@@ -201,11 +202,11 @@ static int different(render_result_t a, render_result_t b)
 int main(void)
 {
     const uint32_t blocks = 2400;
-    render_result_t dry = render_track(0, 0, 0, blocks);
-    render_result_t fixed = render_track(1, 0, 0, blocks);
-    render_result_t matrix_lfo = render_track(0, 1, 0, blocks);
-    render_result_t matrix_env = render_track(0, 0, 1, blocks);
-    render_result_t all = render_track(1, 1, 1, blocks);
+    render_result_t dry = render_track(0, 0, 0, 0, 84, 127, blocks);
+    render_result_t fixed = render_track(127, 0, 0, 0, 84, 127, blocks);
+    render_result_t matrix_lfo = render_track(0, 1, 0, 127, 84, 127, blocks);
+    render_result_t matrix_env = render_track(0, 0, 1, 127, 84, 127, blocks);
+    render_result_t all = render_track(127, 1, 1, 127, 84, 127, blocks);
 
     puts("production track_render integration (2400 blocks; CPU-202 RES84 DRIVE127):");
     printf("  dry          hash=%016llx peak=%ld env=%ld..%ld lfo=%ld..%ld state=%ld clamps=%llu\n",
@@ -253,6 +254,72 @@ int main(void)
           matrix_lfo.state_max < 150000 && matrix_env.state_max < 150000 &&
           all.state_max < 150000,
           "all production track_render filter states remain below the hard limit");
+
+    /*
+     * Integrated stress matrix: exercise production envelope/LFO advancement,
+     * fixed cutoff routings and modulation-matrix routing over the resonance
+     * and drive region already covered by the engine-level regressions.
+     */
+    {
+        static const int resonances[] = {64, 72, 80, 84, 88, 92, 96};
+        static const int drives[] = {0, 64, 127};
+        static const struct {
+            const char *name;
+            int fixed_depth, matrix_lfo, matrix_env, matrix_depth;
+        } scenarios[] = {
+            {"dry",             0,   0, 0,   0},
+            {"fixed-half",     64,   0, 0,   0},
+            {"fixed-full",    127,   0, 0,   0},
+            {"matrix-LFO",      0,   1, 0,  64},
+            {"matrix-ENV",      0,   0, 1,  64},
+            {"matrix-both",     0,   1, 1, 127},
+            {"all-full",      127,   1, 1, 127}
+        };
+        uint32_t ri, di, si;
+        uint32_t tested = 0;
+        int stress_ok = 1;
+        int32_t global_peak = 0, global_state = 0;
+        uint64_t global_clamps = 0;
+
+        puts("\nproduction track_render stress matrix (7 RES x 3 DRIVE x 7 routes; 2400 blocks/case):");
+        for (ri = 0; ri < sizeof resonances / sizeof resonances[0]; ri++) {
+            for (di = 0; di < sizeof drives / sizeof drives[0]; di++) {
+                int32_t combo_peak = 0, combo_state = 0;
+                uint64_t combo_clamps = 0;
+                for (si = 0; si < sizeof scenarios / sizeof scenarios[0]; si++) {
+                    render_result_t x = render_track(
+                        scenarios[si].fixed_depth,
+                        scenarios[si].matrix_lfo,
+                        scenarios[si].matrix_env,
+                        scenarios[si].matrix_depth,
+                        resonances[ri], drives[di], blocks);
+                    tested++;
+                    if (x.peak > combo_peak) combo_peak = x.peak;
+                    if (x.state_max > combo_state) combo_state = x.state_max;
+                    combo_clamps += x.clamp_hits;
+                    if (x.peak <= 0 || x.peak >= 2000000 ||
+                        x.state_max >= 150000 || x.clamp_hits != 0) {
+                        stress_ok = 0;
+                        printf("  FAIL RES%d DRIVE%d %-12s peak=%ld state=%ld clamps=%llu\n",
+                               resonances[ri], drives[di], scenarios[si].name,
+                               (long)x.peak, (long)x.state_max,
+                               (unsigned long long)x.clamp_hits);
+                    }
+                }
+                if (combo_peak > global_peak) global_peak = combo_peak;
+                if (combo_state > global_state) global_state = combo_state;
+                global_clamps += combo_clamps;
+                printf("  RES%02d DRIVE%03d max_peak=%ld max_state=%ld clamps=%llu\n",
+                       resonances[ri], drives[di], (long)combo_peak,
+                       (long)combo_state, (unsigned long long)combo_clamps);
+            }
+        }
+        printf("  cases=%u global_peak=%ld global_state=%ld total_clamps=%llu\n",
+               tested, (long)global_peak, (long)global_state,
+               (unsigned long long)global_clamps);
+        check(tested == 147, "stress matrix executes all 147 route/resonance/drive combinations");
+        check(stress_ok, "all integrated stress cases remain non-silent, bounded and clamp-free");
+    }
 
     printf("\nCPU202 track_render integration: %s (%d failures)\n",
            failures ? "FAILED" : "PASSED", failures);
