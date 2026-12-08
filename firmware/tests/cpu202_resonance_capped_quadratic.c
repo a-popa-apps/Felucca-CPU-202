@@ -313,9 +313,6 @@ int main(void)
               "long-render stress matrix has no filter-state clamp hits");
     }
 
-    printf("stress peak=%ld max_filter_state=%ld\n",
-               (long)a.peak, (long)a.max_state);
-    }
 
     printf("\nCPU202 host tests: %s (%d failures)\n",
            failures ? "FAILED" : "PASSED", failures);
