@@ -183,6 +183,43 @@ int main(void)
 
 
 
+    /* Isolate FENV and KTRK at a base cutoff that avoids premature saturation.
+     * At note 84, cutoff 50 yields effective cutoffs 50, ~113, 74 and 127. */
+    {
+        cpu202_result_t base, fenv_only, keytrack_only, both;
+        base = render_cpu202(0, 64, 0, 50, 84, 127, 0, 0, 84, 12000);
+        fenv_only = render_cpu202(0, 64, 0, 50, 84, 127, 63, 0, 84, 12000);
+        keytrack_only = render_cpu202(0, 64, 0, 50, 84, 127, 0, 127, 84, 12000);
+        both = render_cpu202(0, 64, 0, 50, 84, 127, 63, 127, 84, 12000);
+
+        printf("FENV/KTRK isolation (cutoff=50, RES=84, DRIVE=127, note=84):\\n");
+        printf("  none       hash=%016llx peak=%ld state=%ld clamp_hits=%llu\\n",
+               (unsigned long long)base.hash, (long)base.peak,
+               (long)base.max_state, (unsigned long long)base.clamp_hits);
+        printf("  FENV only  hash=%016llx peak=%ld state=%ld clamp_hits=%llu\\n",
+               (unsigned long long)fenv_only.hash, (long)fenv_only.peak,
+               (long)fenv_only.max_state, (unsigned long long)fenv_only.clamp_hits);
+        printf("  KTRK only  hash=%016llx peak=%ld state=%ld clamp_hits=%llu\\n",
+               (unsigned long long)keytrack_only.hash, (long)keytrack_only.peak,
+               (long)keytrack_only.max_state, (unsigned long long)keytrack_only.clamp_hits);
+        printf("  both       hash=%016llx peak=%ld state=%ld clamp_hits=%llu\\n",
+               (unsigned long long)both.hash, (long)both.peak,
+               (long)both.max_state, (unsigned long long)both.clamp_hits);
+
+        check(differs(base, fenv_only), "FENV independently changes cutoff/output");
+        check(differs(base, keytrack_only), "KTRK independently changes cutoff/output");
+        check(differs(fenv_only, both), "KTRK adds a distinct effect with FENV enabled");
+        check(differs(keytrack_only, both), "FENV adds a distinct effect with KTRK enabled");
+        check(base.max_state < 150000 && base.clamp_hits == 0,
+              "no modulation: filter states remain unclamped");
+        check(fenv_only.max_state < 150000 && fenv_only.clamp_hits == 0,
+              "FENV only: filter states remain unclamped");
+        check(keytrack_only.max_state < 150000 && keytrack_only.clamp_hits == 0,
+              "KTRK only: filter states remain unclamped");
+        check(both.max_state < 150000 && both.clamp_hits == 0,
+              "FENV + KTRK: filter states remain unclamped");
+    }
+
     {
         static const int cutoffs[] = {20, 64, 110};
         static const int res_values[] = {64, 72, 76, 80, 84, 88, 92, 96};
