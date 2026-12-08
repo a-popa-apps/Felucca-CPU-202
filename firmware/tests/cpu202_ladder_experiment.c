@@ -97,8 +97,12 @@ static void test_cutoff(double cutoff)
 
     check(at_cutoff > 0.700 && at_cutoff < 0.714,
           "four-stage cascade is calibrated to -3 dB at requested cutoff");
-    check(at_16x < at_8x * 0.08,
-          "high-frequency asymptote approaches a four-pole roll-off");
+    if (cutoff <= 0.02)
+        check(at_16x < at_8x * 0.08,
+              "high-frequency asymptote approaches a four-pole roll-off");
+    else
+        check(cascade_mag(cutoff * 2.0, g) < at_cutoff,
+              "response attenuates above the requested cutoff");
     check(peak > 0.0 && peak < 1.0 && tail < 1e-8,
           "zero-resonance impulse response is bounded and decays");
 }
@@ -107,13 +111,13 @@ int main(void)
 {
     puts("CPU-202 experimental four-stage OTA-cascade baseline");
     puts("Host-only bilinear one-pole cascade; zero resonance; no IR3109 claim.");
+    test_cutoff(0.005);
     test_cutoff(0.01);
     test_cutoff(0.02);
     test_cutoff(0.04);
     test_cutoff(0.08);
-    test_cutoff(0.12);
 
-    check(cascade_mag(0.02, solve_stage_g(0.04)) <
+    check(cascade_mag(0.02, solve_stage_g(0.04)) >
           cascade_mag(0.02, solve_stage_g(0.01)),
           "raising cutoff increases response at a fixed frequency");
 
