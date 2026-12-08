@@ -180,9 +180,12 @@ int main(void)
 
     {
         static const int cutoffs[] = {20, 64, 110};
-        static const int resonances[] = {0, 32, 64, 96, 127};
+        static const int resonances[] = {0, 32, 64, 80, 96, 112, 127};
         static const int drives[] = {0, 64, 127};
         static const int subs[] = {0, 127};
+        uint64_t hits[7][3] = {{0}};
+        int32_t states[7][3] = {{0}};
+        int32_t peaks[7][3] = {{0}};
         uint64_t normal_hits = 0, extreme_hits = 0;
         uint64_t cases = 0;
         int32_t max_state = 0, max_peak = 0;
@@ -198,6 +201,11 @@ int main(void)
                                 resonances[ri], drives[di], 0, 64,
                                 (ci == 0 ? 36 : (ci == 1 ? 60 : 84)), 240);
                             cases++;
+                            hits[ri][di] += r.clamp_hits;
+                            if (r.max_state > states[ri][di])
+                                states[ri][di] = r.max_state;
+                            if (r.peak > peaks[ri][di])
+                                peaks[ri][di] = r.peak;
                             if (resonances[ri] <= 64 && drives[di] <= 64)
                                 normal_hits += r.clamp_hits;
                             else
@@ -222,6 +230,16 @@ int main(void)
                (unsigned long long)normal_hits,
                (unsigned long long)extreme_hits,
                (long)max_state, (long)max_peak);
+        printf("clamp-hit matrix (rows=RES, columns=DRIVE 0/64/127):\\n");
+        for (ri = 0; ri < sizeof resonances / sizeof resonances[0]; ri++) {
+            printf("RES %3d: %10llu %10llu %10llu | max states %6ld %6ld %6ld | peaks %6ld %6ld %6ld\\n",
+                   resonances[ri],
+                   (unsigned long long)hits[ri][0],
+                   (unsigned long long)hits[ri][1],
+                   (unsigned long long)hits[ri][2],
+                   (long)states[ri][0], (long)states[ri][1], (long)states[ri][2],
+                   (long)peaks[ri][0], (long)peaks[ri][1], (long)peaks[ri][2]);
+        }
     }
 
     {
