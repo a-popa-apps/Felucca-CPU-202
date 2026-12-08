@@ -302,8 +302,15 @@ static render_result_t render_note_transitions(int fenv, int keytrack,
             {
                 voice_t *v72 = find_active_note(t, 72);
                 voice_t *v84 = find_active_note(t, 84);
-                if (!v72 || !v84 || v72 == v84 || !v72->gate || !v84->gate)
+                if (!v72 || !v84 || v72 == v84 || !v72->gate || !v84->gate) {
+                    printf("  DEBUG b160 v72=%p v84=%p", (void *)v72, (void *)v84);
+                    if (v72) printf(" [72 idx=%ld note=%u active=%u gate=%u stage=%u]",
+                                    (long)(v72 - t->v), v72->note, v72->active, v72->gate, v72->stage);
+                    if (v84) printf(" [84 idx=%ld note=%u active=%u gate=%u stage=%u]",
+                                    (long)(v84 - t->v), v84->note, v84->active, v84->gate, v84->stage);
+                    printf("\\n");
                     *events_ok = 0;
+                }
             }
         } else if (b == 192u) {
             v = find_active_note(t, 72);
