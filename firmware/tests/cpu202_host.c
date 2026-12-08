@@ -1,0 +1,153 @@
+/* SPDX-License-Identifier: GPL-3.0-only
+ * CPU202 standalone DSP regression tests.
+ *
+ * Reuses the Felucca-Engines host and generated tables, but does not alter
+ * its six-engine golden output or the upstream submodule.
+ */
+#define main engines_host_main
+#include "../engines/tests/fe_host.c"
+#undef main
+
+#include "../src/eng_cpu202.c"
+
+#include <limits.h>
+
+typedef struct {
+    uint64_t hash;
+    uint64_t energy;
+    int32_t peak;
+    int32_t max_state;
+} cpu202_result_t;
+
+static int failures;
+
+static void check(int ok, const char *name)
+{
+    printf("%s: %s\n", ok ? "PASS" : "FAIL", name);
+    if (!ok)
+        failures++;
+}
+
+static int32_t abs32(int32_t x)
+{
+    return x < 0 ? (x == INT32_MIN ? INT32_MAX : -x) : x;
+}
+
+static cpu202_result_t render_cpu202(int wave, int pw, int sub,
+                                     int cutoff, int resonance, int drive,
+                                     int fenv, int keytrack, int note,
+                                     uint32_t blocks)
+{
+    track_t *t = &trk[0];
+    voice_t *v = &t->v[0];
+    vmod_t m;
+    int32_t out[CTL];
+    cpu202_result_t r = {14695981039346656037ull, 0, 0, 0};
+    uint32_t b, i, k;
+
+    memset(t, 0, sizeof *t);
+    memset(&m, 0, sizeof m);
+
+    t->p[P_E0] = (int16_t)wave;
+    t->p[P_E1] = (int16_t)pw;
+    t->p[P_E2] = (int16_t)sub;
+    t->p[P_E3] = (int16_t)cutoff;
+    t->p[P_E4] = (int16_t)resonance;
+    t->p[P_E5] = (int16_t)drive;
+    t->p[P_E6] = (int16_t)fenv;
+    t->p[P_E7] = (int16_t)keytrack;
+
+    v->active = 1;
+    v->stage = 2;
+    v->gate = 1;
+    v->pitch16 = note * 16;
+    v->env = 1 << 24;
+    v->env_out = 32767;
+    ENG_CPU202.note_on(t, v);
+
+    m.pitch16 = v->pitch16;
+    m.inc = pitch_inc((uint32_t)clamp(v->pitch16, 0, 2047));
+    m.amp0 = m.amp1 = 32767;
+    m.envq15 = 32767;
+
+    for (b = 0; b < blocks; b++) {
+        memset(out, 0, sizeof out);
+        ENG_CPU202.render(t, v, out, CTL, &m);
+
+        /* Ignore the initial filter settling period for signal comparisons. */
+        if (b >= blocks / 2u) {
+            for (i = 0; i < CTL; i++) {
+                uint32_t x = (uint32_t)out[i];
+                int32_t a = abs32(out[i]);
+                for (k = 0; k < 4u; k++) {
+                    r.hash ^= (x >> (8u * k)) & 0xffu;
+                    r.hash *= 1099511628211ull;
+                }
+                r.energy += (uint64_t)(uint32_t)a * (uint32_t)a;
+                if (a > r.peak)
+                    r.peak = a;
+            }
+        }
+
+        for (k = 4; k < 8u; k++) {
+            int32_t a = abs32(v->s[k]);
+            if (a > r.max_state)
+                r.max_state = a;
+        }
+    }
+    return r;
+}
+
+static int differs(cpu202_result_t a, cpu202_result_t b)
+{
+    return a.hash != b.hash;
+}
+
+int main(void)
+{
+    int wave;
+    for (wave = 0; wave <= 1; wave++) {
+        cpu202_result_t low, high, dry, resonant, clean, driven;
+        cpu202_result_t noenv, env, no_sub, with_sub;
+
+        low = render_cpu202(wave, 64, 0, 25, 20, 0, 0, 0, 48, 600);
+        high = render_cpu202(wave, 64, 0, 105, 20, 0, 0, 0, 48, 600);
+        dry = render_cpu202(wave, 64, 0, 70, 0, 0, 0, 0, 48, 600);
+        resonant = render_cpu202(wave, 64, 0, 70, 127, 0, 0, 0, 48, 600);
+        clean = render_cpu202(wave, 64, 0, 70, 40, 0, 0, 0, 48, 600);
+        driven = render_cpu202(wave, 64, 0, 70, 40, 127, 0, 0, 48, 600);
+        noenv = render_cpu202(wave, 64, 0, 70, 40, 0, 0, 0, 48, 600);
+        env = render_cpu202(wave, 64, 0, 70, 40, 0, 48, 0, 48, 600);
+        no_sub = render_cpu202(wave, 64, 0, 70, 40, 0, 0, 0, 48, 600);
+        with_sub = render_cpu202(wave, 64, 100, 70, 40, 0, 0, 0, 48, 600);
+
+        check(differs(low, high), wave ? "PULSE: cutoff changes output" :
+                                         "SAW: cutoff changes output");
+        check(differs(dry, resonant), wave ? "PULSE: resonance changes output" :
+                                            "SAW: resonance changes output");
+        check(differs(clean, driven), wave ? "PULSE: drive changes output" :
+                                            "SAW: drive changes output");
+        check(differs(noenv, env), wave ? "PULSE: filter envelope changes output" :
+                                          "SAW: filter envelope changes output");
+        check(differs(no_sub, with_sub), wave ? "PULSE: sub oscillator changes output" :
+                                                "SAW: sub oscillator changes output");
+        check(low.peak > 0 && high.peak > 0,
+              wave ? "PULSE: output is non-silent" : "SAW: output is non-silent");
+        check(resonant.peak < 2000000 && resonant.max_state < 200000,
+              wave ? "PULSE: maximum resonance remains bounded" :
+                     "SAW: maximum resonance remains bounded");
+    }
+
+    {
+        cpu202_result_t a = render_cpu202(0, 64, 0, 70, 127, 127,
+                                          63, 127, 84, 12000);
+        check(a.peak < 2000000 && a.max_state < 200000,
+              "long maximum-stress render remains bounded");
+        printf("stress peak=%ld max_filter_state=%ld\n",
+               (long)a.peak, (long)a.max_state);
+    }
+
+    printf("\nCPU202 host tests: %s (%d failures)\n",
+           failures ? "FAILED" : "PASSED", failures);
+    return failures ? 1 : 0;
+}
