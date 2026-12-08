@@ -209,23 +209,23 @@ int main(void)
 
     puts("production track_render integration (2400 blocks; CPU-202 RES84 DRIVE127):");
     printf("  dry          hash=%016llx env=%ld..%ld lfo=%ld..%ld state=%ld clamps=%llu\n",
-           (unsigned long long)dry.hash, (long)dry.env_min, (long)dry.env_max,
+           (unsigned long long)dry.hash, (long)dry.peak, (long)dry.env_min, (long)dry.env_max,
            (long)dry.lfo_min, (long)dry.lfo_max, (long)dry.state_max,
            (unsigned long long)dry.clamp_hits);
     printf("  fixed routes hash=%016llx env=%ld..%ld lfo=%ld..%ld state=%ld clamps=%llu\n",
-           (unsigned long long)fixed.hash, (long)fixed.env_min, (long)fixed.env_max,
+           (unsigned long long)fixed.hash, (long)fixed.peak, (long)fixed.env_min, (long)fixed.env_max,
            (long)fixed.lfo_min, (long)fixed.lfo_max, (long)fixed.state_max,
            (unsigned long long)fixed.clamp_hits);
     printf("  matrix LFO   hash=%016llx env=%ld..%ld lfo=%ld..%ld state=%ld clamps=%llu\n",
-           (unsigned long long)matrix_lfo.hash, (long)matrix_lfo.env_min, (long)matrix_lfo.env_max,
+           (unsigned long long)matrix_lfo.hash, (long)matrix_lfo.peak, (long)matrix_lfo.env_min, (long)matrix_lfo.env_max,
            (long)matrix_lfo.lfo_min, (long)matrix_lfo.lfo_max, (long)matrix_lfo.state_max,
            (unsigned long long)matrix_lfo.clamp_hits);
     printf("  matrix ENV   hash=%016llx env=%ld..%ld lfo=%ld..%ld state=%ld clamps=%llu\n",
-           (unsigned long long)matrix_env.hash, (long)matrix_env.env_min, (long)matrix_env.env_max,
+           (unsigned long long)matrix_env.hash, (long)matrix_env.peak, (long)matrix_env.env_min, (long)matrix_env.env_max,
            (long)matrix_env.lfo_min, (long)matrix_env.lfo_max, (long)matrix_env.state_max,
            (unsigned long long)matrix_env.clamp_hits);
     printf("  all routes   hash=%016llx env=%ld..%ld lfo=%ld..%ld state=%ld clamps=%llu\n",
-           (unsigned long long)all.hash, (long)all.env_min, (long)all.env_max,
+           (unsigned long long)all.hash, (long)all.peak, (long)all.env_min, (long)all.env_max,
            (long)all.lfo_min, (long)all.lfo_max, (long)all.state_max,
            (unsigned long long)all.clamp_hits);
 
@@ -235,6 +235,16 @@ int main(void)
     check(different(dry, matrix_lfo), "modulation-matrix LFO -> CUT affects CPU-202 output");
     check(different(dry, matrix_env), "modulation-matrix ENV -> CUT affects CPU-202 output");
     check(different(fixed, all), "matrix modulation adds to the fixed LFO/ENV routings");
+    check(different(matrix_lfo, matrix_env) && different(matrix_lfo, all) &&
+          different(matrix_env, all),
+          "LFO, ENV and combined matrix routes produce distinct output");
+    check(dry.peak > 0 && fixed.peak > 0 && matrix_lfo.peak > 0 &&
+          matrix_env.peak > 0 && all.peak > 0,
+          "all production track_render scenarios produce non-silent output");
+    check(dry.peak < 2000000 && fixed.peak < 2000000 &&
+          matrix_lfo.peak < 2000000 && matrix_env.peak < 2000000 &&
+          all.peak < 2000000,
+          "all production track_render output peaks remain bounded");
     check(dry.clamp_hits == 0 && fixed.clamp_hits == 0 &&
           matrix_lfo.clamp_hits == 0 && matrix_env.clamp_hits == 0 &&
           all.clamp_hits == 0,
