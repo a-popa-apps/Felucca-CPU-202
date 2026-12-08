@@ -199,6 +199,167 @@ static int different(render_result_t a, render_result_t b)
     return a.hash != b.hash;
 }
 
+
+/*
+ * Drive real note-on/off events through voice.c while the CPU-202 engine is
+ * rendering. This specifically exercises voice_start()'s retrigger policy:
+ * the amp envelope restarts from its current level and CPU-202 phase/filter
+ * memory (engine keep mask 0xF0) must survive a retrigger.
+ */
+static render_result_t render_note_transitions(int fenv, int keytrack,
+                                               int resonance, int drive,
+                                               int fixed_depth, int matrix_routes,
+                                               int *events_ok)
+{
+    track_t *t = &trk[0];
+    int32_t out[CTL];
+    render_result_t r = {14695981039346656037ull, 0, INT32_MAX, INT32_MIN,
+                         INT32_MAX, INT32_MIN, 0, 0};
+    uint32_t b, i, k;
+    voice_t *v;
+
+    memset(t, 0, sizeof *t);
+    memset(&song, 0, sizeof song);
+    MOD_W_CLEAR();
+    filter_clamp_hits = 0;
+
+    t->engine = ENGI_CPU202;
+    t->eng_req = ENGI_CPU202;
+    t->p[P_VOICE] = V_POLY;
+    t->p[P_ATK] = 38;
+    t->p[P_DEC] = 54;
+    t->p[P_SUS] = 76;
+    t->p[P_REL] = 48;
+    t->p[P_LRATE] = 88;
+    t->p[P_LWAVE] = 1;
+    t->p[P_LSYNC] = 0;
+    t->p[P_LFADE] = 0;
+    t->p[P_LPOL] = 0;
+    t->p[P_LD_FLT] = fixed_depth * 40 / 127;
+    t->p[P_ED_FLT] = fixed_depth * 48 / 127;
+    t->p[P_E0] = 0;
+    t->p[P_E1] = 64;
+    t->p[P_E2] = 0;
+    t->p[P_E3] = 50;
+    t->p[P_E4] = resonance;
+    t->p[P_E5] = drive;
+    t->p[P_E6] = fenv;
+    t->p[P_E7] = keytrack;
+    if (matrix_routes) {
+        t->p[P_M1SRC] = MS_LFO;
+        t->p[P_M1DST] = MD_CUT;
+        t->p[P_M1AMT] = 32;
+        t->p[P_M2SRC] = MS_ENV;
+        t->p[P_M2DST] = MD_CUT;
+        t->p[P_M2AMT] = 32;
+    }
+    t->lfo_fade = 32767;
+    *events_ok = 1;
+
+    for (b = 0; b < 900u; b++) {
+        if (b == 0u) {
+            trk_note_on(t, 72, 120);
+            if (!t->v[0].active || !t->v[0].gate)
+                *events_ok = 0;
+        } else if (b == 96u) {
+            /* Same pitch while held: a true retrigger, not a second voice. */
+            v = &t->v[0];
+            {
+                uint32_t ph0 = v->ph[0], ph1 = v->ph[1];
+                int32_t env = v->env;
+                int32_t s4 = v->s[4], s5 = v->s[5], s6 = v->s[6], s7 = v->s[7];
+                trk_note_on(t, 72, 108);
+                if (!v->active || !v->gate || v->stage != 1u ||
+                    v->env != env || v->ph[0] != ph0 || v->ph[1] != ph1 ||
+                    v->s[4] != s4 || v->s[5] != s5 ||
+                    v->s[6] != s6 || v->s[7] != s7)
+                    *events_ok = 0;
+            }
+        } else if (b == 160u) {
+            /* A pitch jump in POLY mode must allocate a second live voice. */
+            trk_note_on(t, 84, 116);
+            if (!t->v[0].active || !t->v[1].active ||
+                t->v[0].note != 72 || t->v[1].note != 84)
+                *events_ok = 0;
+        } else if (b == 192u) {
+            trk_note_off(t, 72);
+            if (t->v[0].gate || t->v[0].stage != 3u)
+                *events_ok = 0;
+        } else if (b == 224u) {
+            /* Reattack during the old release tail; preserve envelope and filter memory. */
+            v = &t->v[0];
+            {
+                int32_t env = v->env;
+                int32_t s4 = v->s[4], s5 = v->s[5], s6 = v->s[6], s7 = v->s[7];
+                uint32_t ph0 = v->ph[0], ph1 = v->ph[1];
+                if (!v->active || v->stage != 3u || env <= 0)
+                    *events_ok = 0;
+                trk_note_on(t, 72, 120);
+                if (!v->active || !v->gate || v->stage != 1u ||
+                    v->env != env || v->s[4] != s4 || v->s[5] != s5 ||
+                    v->s[6] != s6 || v->s[7] != s7 ||
+                    v->ph[0] != ph0 || v->ph[1] != ph1)
+                    *events_ok = 0;
+            }
+        } else if (b == 256u) {
+            trk_note_off(t, 84);
+            if (t->v[1].gate || t->v[1].stage != 3u)
+                *events_ok = 0;
+        } else if (b == 320u) {
+            trk_note_off(t, 72);
+            if (t->v[0].gate || t->v[0].stage != 3u)
+                *events_ok = 0;
+        } else if (b == 500u) {
+            trk_note_on(t, 60, 100);
+            if (!t->v[0].active || !t->v[0].gate)
+                *events_ok = 0;
+        } else if (b == 510u) {
+            trk_note_off(t, 60); /* deliberately short gate */
+            if (t->v[0].gate || t->v[0].stage != 3u)
+                *events_ok = 0;
+        } else if (b == 520u) {
+            trk_note_on(t, 96, 127); /* wide upward pitch jump */
+            if (!t->v[0].active || !t->v[0].gate)
+                *events_ok = 0;
+        } else if (b == 530u) {
+            trk_note_off(t, 96);
+            if (t->v[0].gate || t->v[0].stage != 3u)
+                *events_ok = 0;
+        }
+
+        memset(out, 0, sizeof out);
+        mod_begin(t);
+        track_render(t, out, CTL);
+        mod_end(t);
+#if FELUCCA_CPU2
+        track_lfo_end(t);
+#endif
+
+        for (i = 0; i < CTL; i++) {
+            uint32_t x = (uint32_t)out[i];
+            int32_t a = x & 0x80000000u ? (int32_t)(~x + 1u) : (int32_t)x;
+            for (k = 0; k < 4u; k++) {
+                r.hash ^= (x >> (8u * k)) & 0xffu;
+                r.hash *= 1099511628211ull;
+            }
+            if (a > r.peak) r.peak = a;
+        }
+        for (i = 0; i < NVOICE; i++) {
+            v = &t->v[i];
+            if (v->active) {
+                if (v->env < r.env_min) r.env_min = v->env;
+                if (v->env > r.env_max) r.env_max = v->env;
+                for (k = 4; k < 8u; k++) {
+                    int32_t a = v->s[k] < 0 ? -v->s[k] : v->s[k];
+                    if (a > r.state_max) r.state_max = a;
+                }
+            }
+        }
+    }
+    r.clamp_hits = filter_clamp_hits;
+    return r;
+}
+
 int main(void)
 {
     const uint32_t blocks = 2400;
@@ -397,6 +558,62 @@ int main(void)
                (unsigned long long)global_clamps);
         check(tested == 1323, "FENV/KTRK interaction matrix executes all 1323 combinations");
         check(stress_ok, "engine FENV/KTRK plus host modulation remains bounded and clamp-free");
+    }
+
+
+    /*
+     * Note lifecycle matrix: production trk_note_on/off, repeated held-note
+     * retriggers, release-tail reattack, pitch jumps and short gates. Exercise
+     * signed FENV / KTRK extremes with resonance, drive and two routing loads.
+     */
+    {
+        static const int fenvs[] = {-64, 0, 63};
+        static const int keytracks[] = {0, 64, 127};
+        static const int resonances[] = {64, 84, 96};
+        static const int drives[] = {0, 127};
+        uint32_t fi, ki, ri, di, tested = 0;
+        int events_ok_all = 1, render_ok = 1;
+        int32_t global_peak = 0, global_state = 0;
+        uint64_t global_clamps = 0;
+        puts("\nproduction note transition matrix "
+             "(3 FENV x 3 KTRK x 3 RES x 2 DRIVE x 2 routing loads; 900 blocks/case):");
+        for (fi = 0; fi < sizeof fenvs / sizeof fenvs[0]; fi++) {
+            for (ki = 0; ki < sizeof keytracks / sizeof keytracks[0]; ki++) {
+                for (ri = 0; ri < sizeof resonances / sizeof resonances[0]; ri++) {
+                    for (di = 0; di < sizeof drives / sizeof drives[0]; di++) {
+                        uint32_t route;
+                        for (route = 0; route < 2u; route++) {
+                            int event_ok;
+                            render_result_t x = render_note_transitions(
+                                fenvs[fi], keytracks[ki], resonances[ri],
+                                drives[di], route ? 127 : 0, route, &event_ok);
+                            tested++;
+                            if (!event_ok)
+                                events_ok_all = 0;
+                            if (x.peak <= 0 || x.peak >= 2000000 ||
+                                x.state_max >= 150000 || x.clamp_hits != 0)
+                                render_ok = 0;
+                            if (x.peak > global_peak) global_peak = x.peak;
+                            if (x.state_max > global_state) global_state = x.state_max;
+                            global_clamps += x.clamp_hits;
+                            if (!event_ok || x.peak <= 0 || x.peak >= 2000000 ||
+                                x.state_max >= 150000 || x.clamp_hits != 0)
+                                printf("  FAIL FENV%+d KTRK%d RES%d DRIVE%d route%u "
+                                       "events=%d peak=%ld state=%ld clamps=%llu\n",
+                                       fenvs[fi], keytracks[ki], resonances[ri],
+                                       drives[di], route, event_ok, (long)x.peak,
+                                       (long)x.state_max, (unsigned long long)x.clamp_hits);
+                        }
+                    }
+                }
+            }
+        }
+        printf("  cases=%u global_peak=%ld global_state=%ld total_clamps=%llu\n",
+               tested, (long)global_peak, (long)global_state,
+               (unsigned long long)global_clamps);
+        check(tested == 108, "note transition matrix executes all 108 combinations");
+        check(events_ok_all, "production note-on/off, retrigger preservation and release-tail reattack behave correctly");
+        check(render_ok, "note transition renders remain non-silent, bounded and clamp-free");
     }
 
     printf("\nCPU202 track_render integration: %s (%d failures)\n",
