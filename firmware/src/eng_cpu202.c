@@ -36,7 +36,13 @@ static void cpu202_note_on(track_t *t, voice_t *v)
 
 static inline int32_t cpu202_resonance(int32_t value)
 {
-#if CPU202_EXPERIMENT_MAPPING == 2
+#if CPU202_EXPERIMENT_MAPPING == 4
+    /* Quadratic rise, capped at the tested clamp-free RES 96 coefficient. */
+    if (value > 96)
+        value = 96;
+    return (int32_t)(((int64_t)value * value * CPU202_RESONANCE_MAX +
+                      (127ll * 127ll / 2)) / (127ll * 127ll));
+#elif CPU202_EXPERIMENT_MAPPING == 2
     /* Smooth quadratic taper: full knob travel, lower loop gain near the top. */
     return (int32_t)(((int64_t)value * value * CPU202_RESONANCE_MAX +
                       (127ll * 127ll / 2)) / (127ll * 127ll));
