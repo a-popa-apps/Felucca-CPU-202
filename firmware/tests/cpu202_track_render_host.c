@@ -9,7 +9,9 @@
 #include <stdio.h>
 #include <string.h>
 
-#define FELUCCA_CPU2 0
+#ifndef FELUCCA_CPU2
+#define FELUCCA_CPU2 1
+#endif
 #define FELUCCA_SLICE 0
 #include "../src/felucca_tables.h"
 #include "../src/core.h"
@@ -163,6 +165,10 @@ static render_result_t render_track(int fixed_routes, int matrix_lfo, int matrix
         mod_begin(t);
         track_render(t, out, CTL);
         mod_end(t);
+#if FELUCCA_CPU2
+        /* fx.c mix_block completes the split LFO update after all parts render. */
+        track_lfo_end(t);
+#endif
 
         if (v->env < r.env_min) r.env_min = v->env;
         if (v->env > r.env_max) r.env_max = v->env;
