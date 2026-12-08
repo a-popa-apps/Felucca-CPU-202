@@ -50,3 +50,5 @@ jobs:
         run: /tmp/cpu202-track-render
 
 # Integration coverage includes the production track_render and modulation-matrix path.
+
+# Keep this workflow on the integration-test branch while the host harness evolves.
