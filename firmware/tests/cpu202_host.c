@@ -11,6 +11,7 @@
 #include "../src/eng_cpu202.c"
 
 #include <limits.h>
+#include <math.h>
 
 typedef struct {
     uint64_t hash;
