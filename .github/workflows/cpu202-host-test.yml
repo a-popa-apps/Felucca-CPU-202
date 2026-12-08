@@ -38,16 +38,28 @@ jobs:
 
       - name: Run CPU-202 resonance regression
         run: /tmp/cpu202-resonance
-      - name: Compile production track_render integration regression
+      - name: Compile dual-core production track_render integration regression
         run: |
           cc -std=c99 -O2 -Wall -Wextra -ffunction-sections -fdata-sections \
             -Ifirmware/engines/build \
             -Wl,--gc-sections \
-            -o /tmp/cpu202-track-render \
+            -o /tmp/cpu202-track-render-dual \
             firmware/tests/cpu202_track_render_host.c -lm
 
-      - name: Run production track_render integration regression
-        run: /tmp/cpu202-track-render
+      - name: Run dual-core production track_render integration regression
+        run: /tmp/cpu202-track-render-dual
+
+      - name: Compile single-core production track_render integration regression
+        run: |
+          cc -std=c99 -O2 -Wall -Wextra -DFELUCCA_CPU2=0 \
+            -ffunction-sections -fdata-sections \
+            -Ifirmware/engines/build \
+            -Wl,--gc-sections \
+            -o /tmp/cpu202-track-render-single \
+            firmware/tests/cpu202_track_render_host.c -lm
+
+      - name: Run single-core production track_render integration regression
+        run: /tmp/cpu202-track-render-single
 
 # Integration coverage includes the production track_render and modulation-matrix path.
 
