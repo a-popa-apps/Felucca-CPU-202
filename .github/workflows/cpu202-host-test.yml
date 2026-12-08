@@ -26,6 +26,8 @@ jobs:
         run: |
           mkdir -p firmware/engines/build
           python3 firmware/engines/tools/gen_engine_tables.py firmware/engines/build/fe_tables.h
+      - name: Generate host runtime tables
+        run: python3 tools/gen_tables.py firmware/src/felucca_tables.h
 
       - name: Compile CPU-202 resonance regression
         run: |
