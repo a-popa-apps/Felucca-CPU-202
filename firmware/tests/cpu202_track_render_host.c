@@ -268,7 +268,6 @@ static render_result_t render_note_transitions(int fenv, int keytrack,
     *events_ok = 1;
 
     for (b = 0; b < 900u; b++) {
-        int was_ok = *events_ok;
         if (b == 257u) {
             v = find_active_note(t, 84);
             if (!v || v->env <= reattack_env)
@@ -365,10 +364,6 @@ static render_result_t render_note_transitions(int fenv, int keytrack,
             if (!v || v->gate || v->stage != 3u)
                 *events_ok = 0;
         }
-
-        if (was_ok && !*events_ok)
-            printf("  NOTE EVENT ASSERT failed at block %u (FENV%+d KTRK%d RES%d DRIVE%d route%d)\\n",
-                   b, fenv, keytrack, resonance, drive, matrix_routes);
 
         memset(out, 0, sizeof out);
         mod_begin(t);
