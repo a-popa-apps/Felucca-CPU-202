@@ -24,6 +24,7 @@ static void cpu202_test_state_hit(int32_t state)
 
 #include <limits.h>
 #include <math.h>
+#include "../src/voice_filter_mod.h"
 
 typedef struct {
     uint64_t hash;
@@ -48,10 +49,11 @@ static int32_t abs32(int32_t x)
     return x < 0 ? (x == INT32_MIN ? INT32_MAX : -x) : x;
 }
 
-static cpu202_result_t render_cpu202(int wave, int pw, int sub,
-                                     int cutoff, int resonance, int drive,
-                                     int fenv, int keytrack, int note,
-                                     uint32_t blocks)
+static cpu202_result_t render_cpu202_with_host_cutoff(int wave, int pw, int sub,
+                                                       int cutoff, int resonance, int drive,
+                                                       int fenv, int keytrack, int note,
+                                                       int32_t host_cutoff,
+                                                       uint32_t blocks)
 {
     track_t *t = &trk[0];
     voice_t *v = &t->v[0];
@@ -85,6 +87,7 @@ static cpu202_result_t render_cpu202(int wave, int pw, int sub,
     m.inc = pitch_inc((uint32_t)clamp(v->pitch16, 0, 2047));
     m.amp0 = m.amp1 = 32767;
     m.envq15 = 32767;
+    m.cutoff = host_cutoff;
 
     for (b = 0; b < blocks; b++) {
         memset(out, 0, sizeof out);
@@ -113,6 +116,15 @@ static cpu202_result_t render_cpu202(int wave, int pw, int sub,
     }
     r.clamp_hits = cpu202_filter_clamp_hits;
     return r;
+}
+
+static cpu202_result_t render_cpu202(int wave, int pw, int sub,
+                                     int cutoff, int resonance, int drive,
+                                     int fenv, int keytrack, int note,
+                                     uint32_t blocks)
+{
+    return render_cpu202_with_host_cutoff(wave, pw, sub, cutoff, resonance,
+                                          drive, fenv, keytrack, note, 0, blocks);
 }
 
 static int differs(cpu202_result_t a, cpu202_result_t b)
@@ -182,6 +194,70 @@ int main(void)
     }
 
 
+
+    /* Exercise the exact fixed-routing helper used by voice.c, then feed
+     * its host cutoff offset into the CPU-202 render path. P_ED_FLT and
+     * P_LD_FLT are host-level routings, distinct from CPU-202 FENV/KTRK. */
+    {
+        const int32_t env_mod = voice_filter_cutoff_mod(0, 0, 32767, 63, 0);
+        const int32_t lfo_up = voice_filter_cutoff_mod(32767, 63, 0, 0, 0);
+        const int32_t lfo_down = voice_filter_cutoff_mod(-32768, 63, 0, 0, 0);
+        const int32_t accent = voice_filter_cutoff_mod(0, 0, 32767, 0, 1);
+        const int32_t env_accent = voice_filter_cutoff_mod(0, 0, 32767, 63, 1);
+        cpu202_result_t base, env, lfo_positive, lfo_negative, accented, env_accented;
+
+        check(env_mod == 16127, "host P_ED_FLT uses the expected Q15-to-cutoff scaling");
+        check(lfo_up == 16127 && lfo_down == -16128,
+              "host P_LD_FLT supports positive and negative cutoff modulation");
+        check(accent == 6143 && env_accent == 22270,
+              "velocity accent adds its fixed envelope cutoff offset");
+
+        base = render_cpu202_with_host_cutoff(0, 64, 0, 50, 84, 127,
+                                               0, 0, 84, 0, 12000);
+        env = render_cpu202_with_host_cutoff(0, 64, 0, 50, 84, 127,
+                                              0, 0, 84, env_mod, 12000);
+        lfo_positive = render_cpu202_with_host_cutoff(0, 64, 0, 50, 84, 127,
+                                                       0, 0, 84, lfo_up, 12000);
+        lfo_negative = render_cpu202_with_host_cutoff(0, 64, 0, 50, 84, 127,
+                                                       0, 0, 84, lfo_down, 12000);
+        accented = render_cpu202_with_host_cutoff(0, 64, 0, 50, 84, 127,
+                                                   0, 0, 84, accent, 12000);
+        env_accented = render_cpu202_with_host_cutoff(0, 64, 0, 50, 84, 127,
+                                                       0, 0, 84, env_accent, 12000);
+
+        printf("host cutoff modulation (base cutoff=50, RES=84, DRIVE=127):\\n");
+        printf("  base          offset=%6ld hash=%016llx state=%ld clamp_hits=%llu\\n",
+               (long)0, (unsigned long long)base.hash, (long)base.max_state,
+               (unsigned long long)base.clamp_hits);
+        printf("  P_ED_FLT      offset=%6ld hash=%016llx state=%ld clamp_hits=%llu\\n",
+               (long)env_mod, (unsigned long long)env.hash, (long)env.max_state,
+               (unsigned long long)env.clamp_hits);
+        printf("  P_LD_FLT +    offset=%6ld hash=%016llx state=%ld clamp_hits=%llu\\n",
+               (long)lfo_up, (unsigned long long)lfo_positive.hash,
+               (long)lfo_positive.max_state, (unsigned long long)lfo_positive.clamp_hits);
+        printf("  P_LD_FLT -    offset=%6ld hash=%016llx state=%ld clamp_hits=%llu\\n",
+               (long)lfo_down, (unsigned long long)lfo_negative.hash,
+               (long)lfo_negative.max_state, (unsigned long long)lfo_negative.clamp_hits);
+        printf("  accent        offset=%6ld hash=%016llx state=%ld clamp_hits=%llu\\n",
+               (long)accent, (unsigned long long)accented.hash,
+               (long)accented.max_state, (unsigned long long)accented.clamp_hits);
+        printf("  env + accent  offset=%6ld hash=%016llx state=%ld clamp_hits=%llu\\n",
+               (long)env_accent, (unsigned long long)env_accented.hash,
+               (long)env_accented.max_state, (unsigned long long)env_accented.clamp_hits);
+
+        check(differs(base, env), "host P_ED_FLT changes CPU-202 rendered output");
+        check(differs(base, lfo_positive), "host positive P_LD_FLT changes CPU-202 output");
+        check(differs(base, lfo_negative), "host negative P_LD_FLT changes CPU-202 output");
+        check(differs(base, accented), "host velocity accent changes CPU-202 output");
+        check(differs(env, env_accented), "velocity accent adds to host envelope cutoff modulation");
+        check(base.max_state < 150000 && base.clamp_hits == 0 &&
+              env.max_state < 150000 && env.clamp_hits == 0 &&
+              lfo_positive.max_state < 150000 && lfo_positive.clamp_hits == 0 &&
+              lfo_negative.max_state < 150000 && lfo_negative.clamp_hits == 0 &&
+              accented.max_state < 150000 && accented.clamp_hits == 0 &&
+              env_accented.max_state < 150000 && env_accented.clamp_hits == 0,
+              "host cutoff modulation renders remain unclamped at RES 84");
+    }
 
     /* Isolate FENV and KTRK at a base cutoff that avoids premature saturation.
      * At note 84, cutoff 50 yields effective cutoffs 50, ~113, 74 and 127. */
