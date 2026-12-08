@@ -206,6 +206,16 @@ static int different(render_result_t a, render_result_t b)
  * the amp envelope restarts from its current level and CPU-202 phase/filter
  * memory (engine keep mask 0xF0) must survive a retrigger.
  */
+
+static voice_t *find_active_note(track_t *t, uint32_t note)
+{
+    uint32_t i;
+    for (i = 0; i < NVOICE; i++)
+        if (t->v[i].active && t->v[i].note == note)
+            return &t->v[i];
+    return 0;
+}
+
 static render_result_t render_note_transitions(int fenv, int keytrack,
                                                int resonance, int drive,
                                                int fixed_depth, int matrix_routes,
@@ -216,6 +226,7 @@ static render_result_t render_note_transitions(int fenv, int keytrack,
     render_result_t r = {14695981039346656037ull, 0, INT32_MAX, INT32_MIN,
                          INT32_MAX, INT32_MIN, 0, 0};
     uint32_t b, i, k;
+    int32_t release_env_at_off = 0;
     voice_t *v;
 
     memset(t, 0, sizeof *t);
@@ -283,6 +294,7 @@ static render_result_t render_note_transitions(int fenv, int keytrack,
                 *events_ok = 0;
         } else if (b == 192u) {
             trk_note_off(t, 72);
+            release_env_at_off = t->v[0].env;
             if (t->v[0].gate || t->v[0].stage != 3u)
                 *events_ok = 0;
         } else if (b == 224u) {
@@ -292,7 +304,8 @@ static render_result_t render_note_transitions(int fenv, int keytrack,
                 int32_t env = v->env;
                 int32_t s4 = v->s[4], s5 = v->s[5], s6 = v->s[6], s7 = v->s[7];
                 uint32_t ph0 = v->ph[0], ph1 = v->ph[1];
-                if (!v->active || v->stage != 3u || env <= 0)
+                if (!v->active || v->stage != 3u || env <= 0 ||
+                    env >= release_env_at_off)
                     *events_ok = 0;
                 trk_note_on(t, 72, 120);
                 if (!v->active || !v->gate || v->stage != 1u ||
@@ -311,19 +324,23 @@ static render_result_t render_note_transitions(int fenv, int keytrack,
                 *events_ok = 0;
         } else if (b == 500u) {
             trk_note_on(t, 60, 100);
-            if (!t->v[0].active || !t->v[0].gate)
+            v = find_active_note(t, 60);
+            if (!v || !v->gate)
                 *events_ok = 0;
         } else if (b == 510u) {
+            v = find_active_note(t, 60);
             trk_note_off(t, 60); /* deliberately short gate */
-            if (t->v[0].gate || t->v[0].stage != 3u)
+            if (!v || v->gate || v->stage != 3u)
                 *events_ok = 0;
         } else if (b == 520u) {
             trk_note_on(t, 96, 127); /* wide upward pitch jump */
-            if (!t->v[0].active || !t->v[0].gate)
+            v = find_active_note(t, 96);
+            if (!v || !v->gate)
                 *events_ok = 0;
         } else if (b == 530u) {
+            v = find_active_note(t, 96);
             trk_note_off(t, 96);
-            if (t->v[0].gate || t->v[0].stage != 3u)
+            if (!v || v->gate || v->stage != 3u)
                 *events_ok = 0;
         }
 
