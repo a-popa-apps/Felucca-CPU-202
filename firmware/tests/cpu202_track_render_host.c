@@ -161,6 +161,10 @@ static render_result_t render_track(int fixed_depth, int matrix_lfo, int matrix_
     ENG_CPU202.note_on(t, v);
 
     for (b = 0; b < blocks; b++) {
+        if (was_ok && !*events_ok)
+            printf("  NOTE EVENT ASSERT failed at block %u (FENV%+d KTRK%d RES%d DRIVE%d route%d)\n",
+                   b, fenv, keytrack, resonance, drive, matrix_routes);
+
         memset(out, 0, sizeof out);
         /* Same ordering as fx.c mix_part(): matrix setup, track_render, restore. */
         mod_begin(t);
@@ -268,6 +272,7 @@ static render_result_t render_note_transitions(int fenv, int keytrack,
     *events_ok = 1;
 
     for (b = 0; b < 900u; b++) {
+        int was_ok = *events_ok;
         if (b == 225u && t->v[0].env <= reattack_env)
             *events_ok = 0; /* attack must rise from the preserved release level */
 
