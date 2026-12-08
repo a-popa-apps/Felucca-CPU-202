@@ -11,7 +11,7 @@
 
 #define FELUCCA_CPU2 0
 #define FELUCCA_SLICE 0
-#include "../engines/build/fe_tables.h"
+#include "../src/felucca_tables.h"
 #include "../src/core.h"
 #include "../engines/src/dsp.c"
 
@@ -34,8 +34,34 @@ static const engine_t *const ENGINES[NENGINES] = {
     [ENGI_CPU202] = &ENG_CPU202
 };
 static inline uint32_t eng_idx(uint32_t e) { return e < NENGINES ? e : 0u; }
+#define ENGI_FM6 12u
 
-#include "../src/params.c"
+/* Minimal host symbols used by the real voice/modulation code. The tested
+ * path only selects CPU-202, but voice.c keeps the common engine dispatch. */
+static const param_desc_t TP[P_COUNT];
+static const char *const N_MSRC[11];
+static const char *const N_MDST[23];
+static const uint8_t LSYNC_DIV[11] = {0, 9, 8, 7, 6, 0, 1, 4, 2, 5, 3};
+static const uint16_t ESYNC_UNITS[25] = {
+    0, 4, 6, 8, 9, 12, 16, 18, 24, 32, 36, 48, 64,
+    72, 96, 128, 144, 192, 256, 288, 384, 576, 768, 1152, 1536
+};
+static uint32_t rng(void)
+{
+    static uint32_t state = 0x13579BDFu;
+    state ^= state << 13;
+    state ^= state >> 17;
+    state ^= state << 5;
+    return state;
+}
+static voice_t *drum_reuse(track_t *t, uint32_t note)
+{
+    (void)t; (void)note;
+    return 0;
+}
+static void eng_mem_claim(const track_t *t) { (void)t; }
+static void fm6_eff_drop(track_t *t) { (void)t; }
+
 #include "../src/mod.c"
 #include "../src/voice.c"
 
