@@ -103,6 +103,32 @@ static int differs(cpu202_result_t a, cpu202_result_t b)
     return a.hash != b.hash;
 }
 
+/* Measure the filter alone with a low-level sine so the result is not hidden
+ * by oscillator harmonics, envelope movement, or output saturation. */
+static double measure_filter_energy(double frequency, int resonance)
+{
+    tsvf_t a, b;
+    int32_t s1 = 0, s2 = 0, s3 = 0, s4 = 0;
+    int32_t res = cpu202_resonance(resonance);
+    uint32_t phase = 0;
+    uint32_t inc = (uint32_t)((frequency * 4294967296.0) / (double)FS);
+    uint32_t i;
+    uint64_t energy = 0;
+    const uint32_t warmup = 4096;
+    const uint32_t samples = 32768;
+
+    cpu202_filter_coeff(&a, &b, 70 << 8);
+    for (i = 0; i < warmup + samples; i++) {
+        int32_t input = (sine_i(phase) * 2048) >> 15;
+        int32_t output = cpu202_filter_sample(input, &a, &b,
+                                               &s1, &s2, &s3, &s4, res);
+        phase += inc;
+        if (i >= warmup)
+            energy += (uint64_t)((int64_t)output * output);
+    }
+    return (double)energy / samples;
+}
+
 int main(void)
 {
     int wave;
@@ -136,6 +162,25 @@ int main(void)
         check(resonant.peak < 2000000 && resonant.max_state < 200000,
               wave ? "PULSE: maximum resonance remains bounded" :
                      "SAW: maximum resonance remains bounded");
+    }
+
+    {
+        const double fc = 30.0 * pow(16000.0 / 30.0, 70.0 / 127.0);
+        double pass = measure_filter_energy(100.0, 0);
+        double at_cut = measure_filter_energy(fc, 0);
+        double at_2x = measure_filter_energy(fc * 2.0, 0);
+        double at_4x = measure_filter_energy(fc * 4.0, 0);
+        double resonant = measure_filter_energy(fc, 127);
+        check(at_cut / pass > 0.30 && at_cut / pass < 0.80,
+              "4-pole response is near -3 dB at programmed cutoff");
+        check(at_2x / pass < 0.08,
+              "4-pole response attenuates at twice cutoff");
+        check(at_4x / pass < 0.01,
+              "4-pole response has a steep high-frequency rolloff");
+        check(resonant > at_cut * 2.0,
+              "resonance produces a measurable peak at cutoff");
+        printf("filter energy ratios: fc=%.4f 2fc=%.5f 4fc=%.6f resonance=%.3f x\\n",
+               at_cut / pass, at_2x / pass, at_4x / pass, resonant / at_cut);
     }
 
     {
