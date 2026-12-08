@@ -192,17 +192,17 @@ int main(void)
         keytrack_only = render_cpu202(0, 64, 0, 50, 84, 127, 0, 127, 84, 12000);
         both = render_cpu202(0, 64, 0, 50, 84, 127, 63, 127, 84, 12000);
 
-        printf("FENV/KTRK isolation (cutoff=50, RES=84, DRIVE=127, note=84):\\n");
-        printf("  none       hash=%016llx peak=%ld state=%ld clamp_hits=%llu\\n",
+        printf("FENV/KTRK isolation (cutoff=50, RES=84, DRIVE=127, note=84):\n");
+        printf("  none       hash=%016llx peak=%ld state=%ld clamp_hits=%llu\n",
                (unsigned long long)base.hash, (long)base.peak,
                (long)base.max_state, (unsigned long long)base.clamp_hits);
-        printf("  FENV only  hash=%016llx peak=%ld state=%ld clamp_hits=%llu\\n",
+        printf("  FENV only  hash=%016llx peak=%ld state=%ld clamp_hits=%llu\n",
                (unsigned long long)fenv_only.hash, (long)fenv_only.peak,
                (long)fenv_only.max_state, (unsigned long long)fenv_only.clamp_hits);
-        printf("  KTRK only  hash=%016llx peak=%ld state=%ld clamp_hits=%llu\\n",
+        printf("  KTRK only  hash=%016llx peak=%ld state=%ld clamp_hits=%llu\n",
                (unsigned long long)keytrack_only.hash, (long)keytrack_only.peak,
                (long)keytrack_only.max_state, (unsigned long long)keytrack_only.clamp_hits);
-        printf("  both       hash=%016llx peak=%ld state=%ld clamp_hits=%llu\\n",
+        printf("  both       hash=%016llx peak=%ld state=%ld clamp_hits=%llu\n",
                (unsigned long long)both.hash, (long)both.peak,
                (long)both.max_state, (unsigned long long)both.clamp_hits);
 
@@ -238,7 +238,7 @@ int main(void)
         }
         puts("fine resonance threshold sweep (all wave/cutoff/sub combinations):");
         for(ri=0;ri<8;ri++)
-            printf("RES %3d: hits %10llu %10llu %10llu | state %6ld %6ld %6ld | peak %6ld %6ld %6ld\\n",
+            printf("RES %3d: hits %10llu %10llu %10llu | state %6ld %6ld %6ld | peak %6ld %6ld %6ld\n",
                 res_values[ri],(unsigned long long)total_hits[ri][0],
                 (unsigned long long)total_hits[ri][1],(unsigned long long)total_hits[ri][2],
                 (long)maximum_state[ri][0],(long)maximum_state[ri][1],(long)maximum_state[ri][2],
@@ -292,14 +292,14 @@ int main(void)
               "parameter sweep: no filter-state clamp hits at moderate resonance/drive");
         check(max_peak < 2000000 && max_state <= 150000,
               "parameter sweep: output and filter states remain bounded");
-        printf("parameter sweep: cases=%llu moderate_clamp_hits=%llu extreme_clamp_hits=%llu max_state=%ld max_output=%ld\\n",
+        printf("parameter sweep: cases=%llu moderate_clamp_hits=%llu extreme_clamp_hits=%llu max_state=%ld max_output=%ld\n",
                (unsigned long long)cases,
                (unsigned long long)normal_hits,
                (unsigned long long)extreme_hits,
                (long)max_state, (long)max_peak);
-        printf("clamp-hit matrix (rows=RES, columns=DRIVE 0/64/127):\\n");
+        printf("clamp-hit matrix (rows=RES, columns=DRIVE 0/64/127):\n");
         for (ri = 0; ri < sizeof resonances / sizeof resonances[0]; ri++) {
-            printf("RES %3d: %10llu %10llu %10llu | max states %6ld %6ld %6ld | peaks %6ld %6ld %6ld\\n",
+            printf("RES %3d: %10llu %10llu %10llu | max states %6ld %6ld %6ld | peaks %6ld %6ld %6ld\n",
                    resonances[ri],
                    (unsigned long long)hits[ri][0],
                    (unsigned long long)hits[ri][1],
@@ -324,7 +324,7 @@ int main(void)
               "4-pole response has a steep high-frequency rolloff");
         check(resonant > at_cut * 2.0,
               "resonance produces a measurable peak at cutoff");
-        printf("filter energy ratios: fc=%.4f 2fc=%.5f 4fc=%.6f resonance=%.3f x\\n",
+        printf("filter energy ratios: fc=%.4f 2fc=%.5f 4fc=%.6f resonance=%.3f x\n",
                at_cut / pass, at_2x / pass, at_4x / pass, resonant / at_cut);
     }
 
@@ -340,7 +340,7 @@ int main(void)
                     cpu202_result_t r = render_cpu202(0, 64, 0, 70,
                         stress_resonances[ri], stress_drives[di],
                         stress_mods[mi][0], stress_mods[mi][1], 84, 12000);
-                    printf("FENV %2d KTRK %3d RES %3d DRIVE %3d: clamp_hits=%llu max_state=%ld peak=%ld\\n",
+                    printf("FENV %2d KTRK %3d RES %3d DRIVE %3d: clamp_hits=%llu max_state=%ld peak=%ld\n",
                         stress_mods[mi][0], stress_mods[mi][1],
                         stress_resonances[ri], stress_drives[di],
                         (unsigned long long)r.clamp_hits,
