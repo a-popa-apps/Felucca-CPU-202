@@ -226,7 +226,7 @@ static render_result_t render_note_transitions(int fenv, int keytrack,
     render_result_t r = {14695981039346656037ull, 0, INT32_MAX, INT32_MIN,
                          INT32_MAX, INT32_MIN, 0, 0};
     uint32_t b, i, k;
-    int32_t release_env_at_off = 0;
+    int32_t release_env_at_off = 0, reattack_env = 0;
     voice_t *v;
 
     memset(t, 0, sizeof *t);
@@ -268,6 +268,9 @@ static render_result_t render_note_transitions(int fenv, int keytrack,
     *events_ok = 1;
 
     for (b = 0; b < 900u; b++) {
+        if (b == 225u && t->v[0].env <= reattack_env)
+            *events_ok = 0; /* attack must rise from the preserved release level */
+
         if (b == 0u) {
             trk_note_on(t, 72, 120);
             if (!t->v[0].active || !t->v[0].gate)
@@ -308,6 +311,7 @@ static render_result_t render_note_transitions(int fenv, int keytrack,
                     env >= release_env_at_off)
                     *events_ok = 0;
                 trk_note_on(t, 72, 120);
+                reattack_env = v->env;
                 if (!v->active || !v->gate || v->stage != 1u ||
                     v->env != env || v->s[4] != s4 || v->s[5] != s5 ||
                     v->s[6] != s6 || v->s[7] != s7 ||
@@ -335,7 +339,7 @@ static render_result_t render_note_transitions(int fenv, int keytrack,
         } else if (b == 520u) {
             trk_note_on(t, 96, 127); /* wide upward pitch jump */
             v = find_active_note(t, 96);
-            if (!v || !v->gate)
+            if (!v || !v->gate || v->pitch16 != 96 * 16)
                 *events_ok = 0;
         } else if (b == 530u) {
             v = find_active_note(t, 96);
