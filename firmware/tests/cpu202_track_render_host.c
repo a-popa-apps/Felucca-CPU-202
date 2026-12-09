@@ -728,7 +728,8 @@ static void test_cpu202_ota_table_calibration(void)
     unsigned i;
     for (i = 0; i < 128; ++i) {
         double alpha = (double)CPU202_OTA_ALPHA_Q15[i] / 32768.0;
-        double w = 6.2831853071795864769 * CUTOFF_HZ[i] / FS;
+        double hz = 30.0 * pow(16000.0 / 30.0, (double)i / 127.0);
+        double w = 6.2831853071795864769 * hz / FS;
         double c = 2.0 * alpha - 1.0;
         double numerator = 2.0 * alpha * cos(w * 0.5);
         double denominator = sqrt(1.0 + c * c + 2.0 * c * cos(w));
