@@ -6,7 +6,7 @@ CPU202LabAudioProcessorEditor::CPU202LabAudioProcessorEditor(CPU202LabAudioProce
     : AudioProcessorEditor(&p), processor(p), controls(p) {
     setLookAndFeel(&look);
     addAndMakeVisible(controls);
-    setSize(620, 440);
+    setSize(720, 600);
 }
 CPU202LabAudioProcessorEditor::~CPU202LabAudioProcessorEditor() { setLookAndFeel(nullptr); }
 void CPU202LabAudioProcessorEditor::paint(juce::Graphics& g) {
