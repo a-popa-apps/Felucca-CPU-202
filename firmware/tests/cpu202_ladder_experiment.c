@@ -8,6 +8,7 @@
  * calibrated so the four-stage cascade is -3 dB at the requested cutoff.
  */
 #include <math.h>
+#include <complex.h>
 #include <stdio.h>
 #include <stdlib.h>
 
@@ -49,6 +50,19 @@ static double cascade_mag(double f, double g)
     return m * m * m * m;
 }
 
+/* Close a negative-feedback loop around the four-stage cascade. The
+ * (1 + resonance) output factor preserves unity DC gain. This is a useful
+ * feedback experiment, not a transistor-level IR3109 ladder equation. */
+static double cascade_feedback_mag(double f, double g, double resonance)
+{
+    double w = 2.0 * PI * f;
+    double complex z1 = cexp(-I * w);
+    double complex h1 = g * (1.0 + z1) /
+                        (1.0 + g - (1.0 - g) * z1);
+    double complex h = h1 * h1 * h1 * h1;
+    return cabs((1.0 + resonance) * h / (1.0 + resonance * h));
+}
+
 static double cascade_sample(double input, double g,
                              onepole_state_t state[STAGES])
 {
@@ -62,6 +76,28 @@ static double cascade_sample(double input, double g,
         x = y;
     }
     return x;
+}
+
+
+/* Exact per-sample solution for the algebraic feedback loop. Each bilinear
+ * one-pole has direct term d=g/(1+g); propagating the four stored state terms
+ * gives y = d^4*x + b. Solve y = d^4*(input - r*y) + b before updating the
+ * cascade, avoiding an artificial one-sample feedback delay. */
+static double cascade_feedback_sample(double input, double g, double resonance,
+                                      onepole_state_t state[STAGES])
+{
+    double d = g / (1.0 + g);
+    double c0 = (g * state[0].x1 + (1.0 - g) * state[0].y1) / (1.0 + g);
+    double c1 = (g * state[1].x1 + (1.0 - g) * state[1].y1) / (1.0 + g);
+    double c2 = (g * state[2].x1 + (1.0 - g) * state[2].y1) / (1.0 + g);
+    double c3 = (g * state[3].x1 + (1.0 - g) * state[3].y1) / (1.0 + g);
+    double d2 = d * d;
+    double d3 = d2 * d;
+    double d4 = d2 * d2;
+    double b = d3 * c0 + d2 * c1 + d * c2 + c3;
+    double raw = (d4 * input + b) / (1.0 + resonance * d4);
+    double filtered = cascade_sample(input - resonance * raw, g, state);
+    return (1.0 + resonance) * filtered;
 }
 
 static int failures;
@@ -107,6 +143,54 @@ static void test_cutoff(double cutoff)
           "zero-resonance impulse response is bounded and decays");
 }
 
+
+static void test_resonance_feedback(void)
+{
+    const double cutoff = 0.02;
+    const double resonance = 0.95;
+    double g = solve_stage_g(cutoff);
+    double base_at_cutoff = cascade_mag(cutoff, g);
+    double resonant_at_cutoff = cascade_feedback_mag(cutoff, g, resonance);
+    double dc = cascade_feedback_mag(0.0, g, resonance);
+    double max_response = 0.0, peak_frequency = 0.0;
+    onepole_state_t state[STAGES] = {{0}};
+    double impulse_peak = 0.0, tail = 0.0;
+    int i, n;
+
+    for (i = 1; i <= 6000; ++i) {
+        double f = (0.08 * i) / 6000.0;
+        double response = cascade_feedback_mag(f, g, resonance);
+        if (response > max_response) {
+            max_response = response;
+            peak_frequency = f;
+        }
+    }
+
+    for (n = 0; n < 16384; ++n) {
+        double y = cascade_feedback_sample(n == 0 ? 1.0 : 0.0,
+                                           g, resonance, state);
+        if (fabs(y) > impulse_peak)
+            impulse_peak = fabs(y);
+        if (n >= 15872)
+            tail += fabs(y);
+    }
+
+    printf("  feedback r=%.2f fc=%.4f |H(fc)|=%.6f -> %.6f "
+           "peak=%.6f at %.5f impulse_peak=%.6f tail=%.3e\n",
+           resonance, cutoff, base_at_cutoff, resonant_at_cutoff,
+           max_response, peak_frequency, impulse_peak, tail);
+
+    check(fabs(cascade_feedback_mag(cutoff, g, 0.0) - base_at_cutoff) < 1e-12,
+          "zero feedback exactly preserves the four-stage baseline");
+    check(fabs(dc - 1.0) < 1e-12,
+          "feedback compensation preserves unity DC gain");
+    check(resonant_at_cutoff > base_at_cutoff * 1.5 &&
+          max_response > 1.15 && peak_frequency > cutoff,
+          "feedback creates a measurable, tunable resonant peak");
+    check(impulse_peak > 0.0 && impulse_peak < 1.5 && tail < 1e-8,
+          "high-resonance feedback impulse remains bounded and decays");
+}
+
 int main(void)
 {
     puts("CPU-202 experimental four-stage OTA-cascade baseline");
@@ -116,6 +200,7 @@ int main(void)
     test_cutoff(0.02);
     test_cutoff(0.04);
     test_cutoff(0.08);
+    test_resonance_feedback();
 
     check(cascade_mag(0.02, solve_stage_g(0.04)) >
           cascade_mag(0.02, solve_stage_g(0.01)),
