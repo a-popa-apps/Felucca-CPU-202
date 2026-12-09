@@ -120,6 +120,9 @@ static int32_t fixed_onepole_sample(int32_t input, int32_t bq15, int32_t aq15,
 {
     int64_t acc = (int64_t)bq15 * (input + state->x1) +
                   (int64_t)aq15 * state->y1;
+    /* Symmetric rounding avoids a large low-cutoff gain error from C's
+     * truncation-toward-zero when the feedback term dominates each sample. */
+    acc += acc >= 0 ? 16384 : -16384;
     int32_t output = (int32_t)(acc / 32768);
     state->x1 = input;
     state->y1 = output;
