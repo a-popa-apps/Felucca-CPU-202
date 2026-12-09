@@ -1,4 +1,4 @@
-name: CPU-202 VST3 build
+name: CPU-202 plugin builds
 
 on:
   push:
@@ -13,24 +13,26 @@ on:
   workflow_dispatch:
 
 jobs:
-  macos-vst3:
+  macos-plugins:
     runs-on: macos-15
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - name: Configure
         run: cmake -S tools/cpu202-vst3 -B build/cpu202-vst3 -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_DEPLOYMENT_TARGET=14.4 -DCMAKE_OSX_ARCHITECTURES='arm64;x86_64'
-      - name: Build VST3 and standalone
-        run: cmake --build build/cpu202-vst3 --config Release --target CPU202Lab_VST3 CPU202Lab_Standalone --parallel 3
-      - name: Package plugin
+      - name: Build AU, VST3 and standalone
+        run: cmake --build build/cpu202-vst3 --config Release --target CPU202Lab_AU CPU202Lab_VST3 CPU202Lab_Standalone --parallel 3
+      - name: Package plugins
         run: |
           cd build/cpu202-vst3/CPU202Lab_artefacts/Release
+          ditto -c -k --sequesterRsrc --keepParent AU CPU202Lab-macOS-AU.zip
           ditto -c -k --sequesterRsrc --keepParent VST3 CPU202Lab-macOS-VST3.zip
           ditto -c -k --sequesterRsrc --keepParent Standalone CPU202Lab-macOS-Standalone.zip
       - uses: actions/upload-artifact@v4
         with:
           name: cpu202-lab-macos
           path: |
+            build/cpu202-vst3/CPU202Lab_artefacts/Release/CPU202Lab-macOS-AU.zip
             build/cpu202-vst3/CPU202Lab_artefacts/Release/CPU202Lab-macOS-VST3.zip
             build/cpu202-vst3/CPU202Lab_artefacts/Release/CPU202Lab-macOS-Standalone.zip
           if-no-files-found: error
