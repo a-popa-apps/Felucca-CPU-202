@@ -99,7 +99,7 @@ void CPU202LabAudioProcessor::releaseResources() {}
 void CPU202LabAudioProcessor::resetFilter() {
     otaState.fill(0.0f);
     feedbackState = 0.0f;
-    svfIc1 = svfIc2 = 0.0f;
+    svfIc1 = svfIc2 = svfIc1b = svfIc2b = 0.0f;
 }
 
 float CPU202LabAudioProcessor::processFilter(float input, float cutoff, float resonance, bool ota) {
