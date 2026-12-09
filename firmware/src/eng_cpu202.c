@@ -87,7 +87,8 @@ static inline void cpu202_filter_coeff(tsvf_t *a, tsvf_t *b,
 static inline int32_t cpu202_ota_stage(int32_t input, int32_t alpha,
                                        int32_t *state)
 {
-    int64_t acc = (int64_t)alpha * ((int64_t)input + *state);
+    int64_t acc = (int64_t)alpha * input +
+                  (int64_t)(32768 - alpha) * *state;
     acc += acc >= 0 ? 16384 : -16384;
     {
         int32_t output = (int32_t)(acc / 32768);
