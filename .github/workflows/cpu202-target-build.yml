@@ -1,0 +1,43 @@
+name: CPU-202 FM-1 target build
+
+on:
+  push:
+    branches:
+      - cpu-202/fenv-keytrack-isolation
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  fm1-target:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out repository and pinned submodules
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.x"
+
+      - name: Install build-time Python dependencies
+        run: python3 -m pip install Pillow fonttools
+
+      - name: Install JieLi pi32v2 toolchain
+        run: ./tools/get_toolchain.sh "$HOME/.jieli"
+
+      - name: Fetch pinned AC79 SDK package resources
+        run: |
+          git clone --depth 1 --branch AC79NN_SDK_V1.2.1_2023-12-13 \
+            https://gitee.com/Jieli-Tech/fw-AC79_AIoT_SDK.git "$HOME/fw-AC79_AIoT_SDK"
+
+      - name: Build FM-1 firmware with the opt-in CPU-202 OTA cascade
+        run: ./build.sh
+        env:
+          JIELI_TOOLCHAIN: ${{ runner.temp }}/../.jieli/toolchain
+          AC79_SDK: ${{ runner.temp }}/../fw-AC79_AIoT_SDK
+          CPU202_FILTER_OTA_CASCADE: "1"
