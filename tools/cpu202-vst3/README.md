@@ -1,6 +1,6 @@
-# CPU-202 Lab (VST3)
+# CPU-202 Lab (AU / VST3)
 
-A macOS/Windows VST3 instrument for auditioning the CPU-202-inspired oscillator and filter work inside a DAW. The project is separate from the FM-1 firmware build and does not alter firmware defaults.
+A macOS AU and VST3 instrument for auditioning the CPU-202-inspired oscillator and filter work inside a DAW. The project is separate from the FM-1 firmware build and does not alter firmware defaults.
 
 ## Build (macOS)
 
@@ -8,10 +8,10 @@ Requires CMake 3.22+, Xcode command-line tools and an internet connection for th
 
 ```sh
 cmake -S tools/cpu202-vst3 -B build/cpu202-vst3 -DCMAKE_BUILD_TYPE=Release
-cmake --build build/cpu202-vst3 --config Release --target CPU202Lab_VST3
+cmake --build build/cpu202-vst3 --config Release --target CPU202Lab_AU CPU202Lab_VST3 CPU202Lab_Standalone
 ```
 
-The VST3 bundle is produced under `build/cpu202-vst3/CPU202Lab_artefacts/Release/VST3/`. The standalone target can also be built with `--target CPU202Lab_Standalone`. The CI build targets macOS 14.4 and produces a universal arm64/x86_64 binary.
+The AU, VST3 and standalone outputs are produced under `build/cpu202-vst3/CPU202Lab_artefacts/Release/`. The CI build targets macOS 14.4 and produces universal arm64/x86_64 binaries.
 
 ## Controls
 
