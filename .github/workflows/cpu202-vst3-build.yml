@@ -1,0 +1,38 @@
+name: CPU-202 VST3 build
+
+on:
+  push:
+    branches: [cpu-202/vst3-lab]
+    paths:
+      - "tools/cpu202-vst3/**"
+      - ".github/workflows/cpu202-vst3-build.yml"
+  pull_request:
+    paths:
+      - "tools/cpu202-vst3/**"
+      - ".github/workflows/cpu202-vst3-build.yml"
+  workflow_dispatch:
+
+jobs:
+  macos-vst3:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install CMake
+        run: brew install cmake
+      - name: Configure
+        run: cmake -S tools/cpu202-vst3 -B build/cpu202-vst3 -DCMAKE_BUILD_TYPE=Release
+      - name: Build VST3 and standalone
+        run: cmake --build build/cpu202-vst3 --config Release --target CPU202Lab_VST3 CPU202Lab_Standalone --parallel 3
+      - name: Package plugin
+        run: |
+          cd build/cpu202-vst3/CPU202Lab_artefacts/Release
+          ditto -c -k --sequesterRsrc --keepParent VST3 CPU202Lab-macOS-VST3.zip
+          ditto -c -k --sequesterRsrc --keepParent Standalone CPU202Lab-macOS-Standalone.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cpu202-lab-macos
+          path: |
+            build/cpu202-vst3/CPU202Lab_artefacts/Release/CPU202Lab-macOS-VST3.zip
+            build/cpu202-vst3/CPU202Lab_artefacts/Release/CPU202Lab-macOS-Standalone.zip
+          if-no-files-found: error
+          retention-days: 14
