@@ -42,3 +42,6 @@ jobs:
         run: ./build.sh
         env:
           CPU202_FILTER_OTA_CASCADE: "1"
+
+      - name: Audit FM-1 target DSP loop cost
+        run: python3 tests/target_budget.py
