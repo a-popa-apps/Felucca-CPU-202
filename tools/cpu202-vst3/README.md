@@ -11,7 +11,7 @@ cmake -S tools/cpu202-vst3 -B build/cpu202-vst3 -DCMAKE_BUILD_TYPE=Release
 cmake --build build/cpu202-vst3 --config Release --target CPU202Lab_VST3
 ```
 
-The VST3 bundle is produced under `build/cpu202-vst3/CPU202Lab_artefacts/Release/VST3/`. The standalone target can also be built with `--target CPU202Lab_Standalone`.
+The VST3 bundle is produced under `build/cpu202-vst3/CPU202Lab_artefacts/Release/VST3/`. The standalone target can also be built with `--target CPU202Lab_Standalone`. The CI build targets macOS 10.13 and produces a universal arm64/x86_64 binary.
 
 ## Controls
 
