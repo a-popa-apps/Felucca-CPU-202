@@ -1,6 +1,7 @@
 #include <JuceHeader.h>
 #include <cmath>
 #include <array>
+#include <vector>
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
 
