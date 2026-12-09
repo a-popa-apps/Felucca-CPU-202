@@ -14,11 +14,10 @@ on:
 
 jobs:
   macos-vst3:
-    runs-on: macos-14
+    runs-on: macos-15
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
-      - name: Install CMake
-        run: brew install cmake
       - name: Configure
         run: cmake -S tools/cpu202-vst3 -B build/cpu202-vst3 -DCMAKE_BUILD_TYPE=Release
       - name: Build VST3 and standalone
