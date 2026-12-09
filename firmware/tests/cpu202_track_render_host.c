@@ -663,7 +663,7 @@ static double cpu202_impulse_mag(int cutoff, int resonance, double frequency,
 {
     enum { SAMPLES = 8192 };
     tsvf_t a, b;
-    int32_t s1 = 0, s2 = 0, s3 = 0, s4 = 0;
+    int32_t s1 = 0, s2 = 0, s3 = 0, s4 = 0, feedback_state = 0;
     double re = 0.0, im = 0.0;
     int n;
     *output_peak = 0;
@@ -673,7 +673,8 @@ static double cpu202_impulse_mag(int cutoff, int resonance, double frequency,
     for (n = 0; n < SAMPLES; n++) {
         int32_t input = n == 0 ? 8192 : 0;
         int32_t y = cpu202_filter_sample(input, &a, &b,
-                                         &s1, &s2, &s3, &s4, resonance);
+                                         &s1, &s2, &s3, &s4,
+                                         &feedback_state, resonance);
         int32_t ay = y < 0 ? -y : y;
         int32_t states[4] = {s1, s2, s3, s4};
         int j;
@@ -727,7 +728,7 @@ static void test_cpu202_filter_response(void)
     cpu202_response_t high_cut = cpu202_measure_response(112, 0);
     cpu202_response_t resonant = cpu202_measure_response(64, cpu202_resonance(84));
     tsvf_t a, b;
-    int32_t s1 = 0, s2 = 0, s3 = 0, s4 = 0;
+    int32_t s1 = 0, s2 = 0, s3 = 0, s4 = 0, feedback_state = 0;
     int32_t step_peak = 0, step_final = 0;
     uint64_t step_clamps = 0;
     int n;
@@ -764,7 +765,8 @@ static void test_cpu202_filter_response(void)
     cpu202_filter_coeff(&a, &b, 64 << 8);
     for (n = 0; n < 8192; n++) {
         int32_t y = cpu202_filter_sample(8192, &a, &b,
-                                         &s1, &s2, &s3, &s4, 0);
+                                         &s1, &s2, &s3, &s4,
+                                         &feedback_state, 0);
         int32_t ay = y < 0 ? -y : y;
         if (ay > step_peak) step_peak = ay;
         if (n >= 7680) step_final += y;
