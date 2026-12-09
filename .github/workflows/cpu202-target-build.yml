@@ -45,3 +45,15 @@ jobs:
 
       - name: Audit FM-1 target DSP loop cost
         run: python3 tests/target_budget.py
+
+      - name: Upload FM-1 OTA candidate and target disassembly
+        uses: actions/upload-artifact@v4
+        with:
+          name: cpu202-ota-cascade-candidate
+          path: |
+            build/felucca.fwsc
+            build/felucca.bin
+            build/felucca.dis
+            build/loader/ota.bin
+          if-no-files-found: error
+          retention-days: 14
