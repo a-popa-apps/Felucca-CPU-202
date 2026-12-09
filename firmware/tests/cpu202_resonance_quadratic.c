@@ -125,7 +125,7 @@ static int differs(cpu202_result_t a, cpu202_result_t b)
 static double measure_filter_energy(double frequency, int resonance)
 {
     tsvf_t a, b;
-    int32_t s1 = 0, s2 = 0, s3 = 0, s4 = 0;
+    int32_t s1 = 0, s2 = 0, s3 = 0, s4 = 0, feedback_state = 0;
     int32_t res = cpu202_resonance(resonance);
     uint32_t phase = 0;
     uint32_t inc = (uint32_t)((frequency * 4294967296.0) / (double)FS);
