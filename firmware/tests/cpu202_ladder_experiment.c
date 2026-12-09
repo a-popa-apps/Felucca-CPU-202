@@ -8,6 +8,7 @@
  * calibrated so the four-stage cascade is -3 dB at the requested cutoff.
  */
 #include <math.h>
+#include <stdint.h>
 #include <complex.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -100,6 +101,15 @@ static double cascade_feedback_sample(double input, double g, double resonance,
     return (1.0 + resonance) * filtered;
 }
 
+static int failures;
+
+static void check(int condition, const char *name)
+{
+    printf("%s: %s\n", condition ? "PASS" : "FAIL", name);
+    if (!condition)
+        ++failures;
+}
+
 typedef struct {
     int32_t x1;
     int32_t y1;
@@ -175,14 +185,6 @@ static void test_fixed_point_cascade(double cutoff_hz)
     }
 }
 
-static int failures;
-
-static void check(int condition, const char *name)
-{
-    printf("%s: %s\n", condition ? "PASS" : "FAIL", name);
-    if (!condition)
-        ++failures;
-}
 
 static void test_cutoff(double cutoff)
 {
