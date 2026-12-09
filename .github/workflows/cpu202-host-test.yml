@@ -38,6 +38,26 @@ jobs:
 
       - name: Run CPU-202 resonance regression
         run: /tmp/cpu202-resonance
+      - name: Compile OTA cascade resonance regression with capped quadratic mapping
+        run: |
+          cc -std=c99 -O2 -Wall -Wextra -DCPU202_FILTER_OTA_CASCADE=1 \
+            -Ifirmware/engines/build \
+            -o /tmp/cpu202-resonance-ota-capped \
+            firmware/tests/cpu202_resonance_capped_quadratic.c -lm
+
+      - name: Run OTA cascade resonance regression with capped quadratic mapping
+        run: /tmp/cpu202-resonance-ota-capped
+
+      - name: Compile OTA cascade resonance regression with production linear mapping
+        run: |
+          cc -std=c99 -O2 -Wall -Wextra -DCPU202_FILTER_OTA_CASCADE=1 \
+            -DCPU202_EXPERIMENT_MAPPING=0 \
+            -Ifirmware/engines/build \
+            -o /tmp/cpu202-resonance-ota-linear \
+            firmware/tests/cpu202_resonance_capped_quadratic.c -lm
+
+      - name: Run OTA cascade resonance regression with production linear mapping
+        run: /tmp/cpu202-resonance-ota-linear
       - name: Compile experimental four-stage filter cascade
         run: |
           cc -std=c99 -O2 -Wall -Wextra \
