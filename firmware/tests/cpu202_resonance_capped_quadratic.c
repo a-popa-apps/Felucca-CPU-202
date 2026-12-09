@@ -4,6 +4,14 @@
  * Reuses the Felucca-Engines host and generated tables, but does not alter
  * its six-engine golden output or the upstream submodule.
  */
+#ifndef CPU202_FILTER_OTA_CASCADE
+#define CPU202_FILTER_OTA_CASCADE 0
+#endif
+#if CPU202_FILTER_OTA_CASCADE
+/* OTA coefficients are in the firmware-generated table, alongside the
+ * engine tables consumed by the shared host harness. */
+#define FE_TABLES_H "../../src/felucca_tables.h"
+#endif
 #define main engines_host_main
 #include "../engines/tests/fe_host.c"
 #undef main
