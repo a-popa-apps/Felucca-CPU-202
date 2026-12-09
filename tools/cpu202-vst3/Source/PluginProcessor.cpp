@@ -103,12 +103,12 @@ void CPU202LabAudioProcessor::resetFilter() {
 
 float CPU202LabAudioProcessor::processFilter(float input, float cutoff, float resonance, bool ota) {
     const float res = juce::jlimit(0.0f, 1.2f, resonance / 127.0f * 1.2f);
-    float x = juce::jlimit(-1.0f, 1.0f, input - feedbackState * res);
+    float x = juce::jlimit(-3.66f, 3.66f, input - feedbackState * res);
     if (ota) {
         const float alpha = blockAlpha;
         for (auto& state : otaState) {
             const float y = alpha * x + (1.0f - alpha) * state;
-            state = juce::jlimit(-1.5f, 1.5f, 2.0f * y - state);
+            state = juce::jlimit(-4.58f, 4.58f, 2.0f * y - state);
             x = y;
         }
         feedbackState = x;
