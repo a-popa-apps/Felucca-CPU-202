@@ -11,7 +11,7 @@ cmake -S tools/cpu202-vst3 -B build/cpu202-vst3 -DCMAKE_BUILD_TYPE=Release
 cmake --build build/cpu202-vst3 --config Release --target CPU202Lab_VST3
 ```
 
-The VST3 bundle is produced under `build/cpu202-vst3/CPU202Lab_artefacts/Release/VST3/`. The standalone target can also be built with `--target CPU202Lab_Standalone`. The CI build targets macOS 10.13 and produces a universal arm64/x86_64 binary.
+The VST3 bundle is produced under `build/cpu202-vst3/CPU202Lab_artefacts/Release/VST3/`. The standalone target can also be built with `--target CPU202Lab_Standalone`. The CI build targets macOS 14.4 and produces a universal arm64/x86_64 binary.
 
 ## Controls
 
@@ -28,4 +28,4 @@ The OTA mode ports the firmware candidate's four-stage TPT recurrence and delaye
 
 This is an audition instrument, not a bit-exact emulator of the FM-1 target. The firmware's fixed-point quantisation, oscillator implementation, envelope/modulation plumbing, sample-rate constraints and hardware output path are not reproduced exactly. The host oscillator uses polyBLEP waveforms to reduce aliasing. Compare the sound and behaviour with the FM-1 and reference MC-202 recordings before drawing hardware-equivalence conclusions.
 
-JUCE is fetched from its upstream repository at configure time. This project is GPL-3.0-only, consistent with the repository's top-level licence.
+JUCE 8.0.2 is fetched from its upstream repository at configure time. The macOS 14.4 deployment target enables JUCE's ScreenCaptureKit-based window snapshot implementation when building with the macOS 15 SDK. This project is GPL-3.0-only, consistent with the repository's top-level licence.
