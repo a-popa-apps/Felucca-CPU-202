@@ -158,13 +158,12 @@ void CPU202LabAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juc
     const float invRate = 1.0f / (float) sampleRate;
     blockAlpha = otaAlpha(cutoff, sampleRate);
     blockG = std::tan(kPi * juce::jlimit(1.0f, (float) sampleRate * 0.45f, cutoff) / (float) sampleRate);
-    juce::MidiBuffer::Iterator it(midi);
-    juce::MidiMessage msg;
-    int eventPos = 0;
-    bool hasEvent = it.getNextEvent(msg, eventPos);
+    auto midiIt = midi.begin();
+    const auto midiEnd = midi.end();
 
     for (int i = 0; i < n; ++i) {
-        while (hasEvent && eventPos <= i) {
+        while (midiIt != midiEnd && (*midiIt).samplePosition <= i) {
+            const auto msg = (*midiIt).getMessage();
             if (msg.isNoteOn()) {
                 midiNote = msg.getNoteNumber();
                 noteHz = (float) juce::MidiMessage::getMidiNoteInHertz(midiNote);
@@ -174,7 +173,7 @@ void CPU202LabAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juc
             } else if (msg.isAllNotesOff() || msg.isAllSoundOff()) {
                 gate = false;
             }
-            hasEvent = it.getNextEvent(msg, eventPos);
+            ++midiIt;
         }
 
         if (gate) {
