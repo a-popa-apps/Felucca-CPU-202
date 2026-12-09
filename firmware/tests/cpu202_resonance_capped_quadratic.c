@@ -150,7 +150,8 @@ static double measure_filter_energy(double frequency, int resonance)
     for (i = 0; i < warmup + samples; i++) {
         int32_t input = (sine_i(phase) * 2048) >> 15;
         int32_t output = cpu202_filter_sample(input, &a, &b,
-                                               &s1, &s2, &s3, &s4, res);
+                                               &s1, &s2, &s3, &s4,
+                                               &feedback_state, res);
         phase += inc;
         if (i >= warmup)
             energy += (uint64_t)((int64_t)output * output);
