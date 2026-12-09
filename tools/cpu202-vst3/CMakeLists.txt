@@ -13,7 +13,7 @@ juce_add_plugin(CPU202Lab
     BUNDLE_ID "audio.cpu202.lab"
     PLUGIN_MANUFACTURER_CODE C2Lb
     PLUGIN_CODE C202
-    FORMATS VST3 Standalone
+    FORMATS AU VST3 Standalone
     PRODUCT_NAME "CPU-202 Lab"
     DESCRIPTION "Monophonic CPU-202-inspired synthesizer and filter audition tool"
     IS_SYNTH TRUE
@@ -22,7 +22,8 @@ juce_add_plugin(CPU202Lab
     IS_MIDI_EFFECT FALSE
     EDITOR_WANTS_KEYBOARD_FOCUS TRUE
     COPY_PLUGIN_AFTER_BUILD FALSE
-    VST3_CATEGORIES Instrument Synth)
+    VST3_CATEGORIES Instrument Synth
+    AU_MAIN_TYPE kAudioUnitType_MusicDevice)
 
 juce_generate_juce_header(CPU202Lab)
 target_sources(CPU202Lab PRIVATE
