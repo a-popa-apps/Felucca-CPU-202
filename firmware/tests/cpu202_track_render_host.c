@@ -721,6 +721,29 @@ static cpu202_response_t cpu202_measure_response(int cutoff, int resonance)
     return r;
 }
 
+#if CPU202_FILTER_OTA_CASCADE
+static void test_cpu202_ota_table_calibration(void)
+{
+    double max_error = 0.0;
+    unsigned i;
+    for (i = 0; i < 128; ++i) {
+        double alpha = (double)CPU202_OTA_ALPHA_Q15[i] / 32768.0;
+        double w = 6.2831853071795864769 * CUTOFF_HZ[i] / FS;
+        double c = 2.0 * alpha - 1.0;
+        double numerator = 2.0 * alpha * cos(w * 0.5);
+        double denominator = sqrt(1.0 + c * c + 2.0 * c * cos(w));
+        double magnitude = pow(numerator / denominator, 4.0);
+        double error = fabs(magnitude - 0.7071067811865476);
+        if (error > max_error)
+            max_error = error;
+    }
+    printf("  OTA coefficient table: 128 cutoffs, max -3 dB error=%.6f\n",
+           max_error);
+    check(max_error < 0.001,
+          "Q15 OTA coefficient table is calibrated across all 128 cutoffs at 44.1 kHz");
+}
+#endif
+
 static void test_cpu202_filter_response(void)
 {
     cpu202_response_t low_cut = cpu202_measure_response(32, 0);
@@ -734,6 +757,9 @@ static void test_cpu202_filter_response(void)
     int n;
 
     puts("\nCPU-202 digital filter response characterization:");
+#if CPU202_FILTER_OTA_CASCADE
+    test_cpu202_ota_table_calibration();
+#endif
     printf("  cutoff32: low=%.5f mid=%.5f high=%.5f peak=%.5f state=%ld\n",
            low_cut.low, low_cut.mid, low_cut.high, low_cut.peak,
            (long)low_cut.state_peak);
