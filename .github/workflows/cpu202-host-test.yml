@@ -1,0 +1,120 @@
+name: CPU-202 host regression
+
+on:
+  push:
+    branches:
+      - cpu-202/fenv-keytrack-isolation
+
+permissions:
+  contents: read
+
+jobs:
+  cpu202-host:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository and pinned submodules
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.x"
+
+      - name: Generate Felucca DSP tables
+        run: |
+          mkdir -p firmware/engines/build
+          python3 firmware/engines/tools/gen_engine_tables.py firmware/engines/build/fe_tables.h
+      - name: Generate host runtime tables
+        run: python3 tools/gen_tables.py firmware/src/felucca_tables.h
+
+      - name: Compile CPU-202 resonance regression
+        run: |
+          cc -std=c99 -O2 -Wall -Wextra \
+            -Ifirmware/engines/build \
+            -o /tmp/cpu202-resonance \
+            firmware/tests/cpu202_resonance_capped_quadratic.c -lm
+
+      - name: Run CPU-202 resonance regression
+        run: /tmp/cpu202-resonance
+      - name: Compile OTA cascade resonance regression with capped quadratic mapping
+        run: |
+          cc -std=c99 -O2 -Wall -Wextra -DCPU202_FILTER_OTA_CASCADE=1 \
+            -Ifirmware/engines/build \
+            -o /tmp/cpu202-resonance-ota-capped \
+            firmware/tests/cpu202_resonance_capped_quadratic.c -lm
+
+      - name: Run OTA cascade resonance regression with capped quadratic mapping
+        run: /tmp/cpu202-resonance-ota-capped
+
+      - name: Compile OTA cascade resonance regression with production linear mapping
+        run: |
+          cc -std=c99 -O2 -Wall -Wextra -DCPU202_FILTER_OTA_CASCADE=1 \
+            -DCPU202_EXPERIMENT_MAPPING=0 \
+            -Ifirmware/engines/build \
+            -o /tmp/cpu202-resonance-ota-linear \
+            firmware/tests/cpu202_resonance_capped_quadratic.c -lm
+
+      - name: Run OTA cascade resonance regression with production linear mapping
+        run: /tmp/cpu202-resonance-ota-linear
+      - name: Compile experimental four-stage filter cascade
+        run: |
+          cc -std=c99 -O2 -Wall -Wextra \
+            -o /tmp/cpu202-ladder-experiment \
+            firmware/tests/cpu202_ladder_experiment.c -lm
+
+      - name: Run experimental four-stage filter cascade
+        run: /tmp/cpu202-ladder-experiment
+
+      - name: Compile opt-in Q15 OTA cascade track_render regression
+        run: |
+          cc -std=c99 -O2 -Wall -Wextra -DCPU202_FILTER_OTA_CASCADE=1 \
+            -ffunction-sections -fdata-sections \
+            -Ifirmware/engines/build \
+            -Wl,--gc-sections \
+            -o /tmp/cpu202-track-render-ota \
+            firmware/tests/cpu202_track_render_host.c -lm
+
+      - name: Run opt-in Q15 OTA cascade track_render regression
+        run: /tmp/cpu202-track-render-ota
+
+      - name: Compile OTA cascade with production linear resonance mapping
+        run: |
+          cc -std=c99 -O2 -Wall -Wextra -DCPU202_FILTER_OTA_CASCADE=1 \
+            -DCPU202_EXPERIMENT_MAPPING=0 \
+            -ffunction-sections -fdata-sections \
+            -Ifirmware/engines/build \
+            -Wl,--gc-sections \
+            -o /tmp/cpu202-track-render-ota-linear \
+            firmware/tests/cpu202_track_render_host.c -lm
+
+      - name: Run OTA cascade with production linear resonance mapping
+        run: /tmp/cpu202-track-render-ota-linear
+
+      - name: Compile dual-core production track_render integration regression
+        run: |
+          cc -std=c99 -O2 -Wall -Wextra -ffunction-sections -fdata-sections \
+            -Ifirmware/engines/build \
+            -Wl,--gc-sections \
+            -o /tmp/cpu202-track-render-dual \
+            firmware/tests/cpu202_track_render_host.c -lm
+
+      - name: Run dual-core production track_render integration regression
+        run: /tmp/cpu202-track-render-dual
+
+      - name: Compile single-core production track_render integration regression
+        run: |
+          cc -std=c99 -O2 -Wall -Wextra -DFELUCCA_CPU2=0 \
+            -ffunction-sections -fdata-sections \
+            -Ifirmware/engines/build \
+            -Wl,--gc-sections \
+            -o /tmp/cpu202-track-render-single \
+            firmware/tests/cpu202_track_render_host.c -lm
+
+      - name: Run single-core production track_render integration regression
+        run: /tmp/cpu202-track-render-single
+
+# Integration coverage includes the production track_render and modulation-matrix path.
+
+# Keep this workflow on the integration-test branch while the host harness evolves.

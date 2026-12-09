@@ -88,6 +88,28 @@ Build options (environment, `0` or `1`; defaults in `firmware/src/felucca.c`, `c
 `FELUCCA_USB_LAYOUT` (`0` to `3`, default `0`) picks other USB descriptor layouts for testing; see
 `firmware/bsp/chip/usb.c`.
 
+## CPU-202 experimental OTA filter
+
+The CPU-202 engine has an opt-in four-stage, fixed-point TPT low-pass candidate. It is
+**disabled by default**; the existing two-section SVF remains the production path unless
+the flag is set:
+
+```sh
+CPU202_FILTER_OTA_CASCADE=1 ./build.sh
+```
+
+The candidate uses a generated Q15 coefficient table calibrated at the firmware's 44.1 kHz
+sample rate over the existing 30 Hz–16 kHz cutoff range. Its four first-order stages share
+the CPU-202 voice's filter state, with a bounded feedback path for resonance. The target
+build compiles the candidate with the JieLi pi32v2 toolchain; the host regression checks the
+full cutoff table, impulse/step response, modulation and stress cases in both core
+configurations.
+
+This is an engineering approximation, **not a component-accurate IR3109/BA662 model**.
+A successful target build and host regression do not establish sonic equivalence to an
+MC-202. Keep the flag off for normal builds until the candidate has been auditioned on an
+FM-1 and compared with reference hardware/recordings.
+
 ## Samples
 
 The CC0 instrument samples that the SAMPLE engine uses are in `assets/samples-cc0/`

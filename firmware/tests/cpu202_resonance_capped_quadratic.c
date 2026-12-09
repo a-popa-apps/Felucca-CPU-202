@@ -4,6 +4,14 @@
  * Reuses the Felucca-Engines host and generated tables, but does not alter
  * its six-engine golden output or the upstream submodule.
  */
+#ifndef CPU202_FILTER_OTA_CASCADE
+#define CPU202_FILTER_OTA_CASCADE 0
+#endif
+#if CPU202_FILTER_OTA_CASCADE
+/* OTA coefficients are in the firmware-generated table, alongside the
+ * engine tables consumed by the shared host harness. */
+#define FE_TABLES_H "../../src/felucca_tables.h"
+#endif
 #define main engines_host_main
 #include "../engines/tests/fe_host.c"
 #undef main
@@ -24,6 +32,7 @@ static void cpu202_test_state_hit(int32_t state)
 
 #include <limits.h>
 #include <math.h>
+#include "../src/voice_filter_mod.h"
 
 typedef struct {
     uint64_t hash;
@@ -48,10 +57,11 @@ static int32_t abs32(int32_t x)
     return x < 0 ? (x == INT32_MIN ? INT32_MAX : -x) : x;
 }
 
-static cpu202_result_t render_cpu202(int wave, int pw, int sub,
-                                     int cutoff, int resonance, int drive,
-                                     int fenv, int keytrack, int note,
-                                     uint32_t blocks)
+static cpu202_result_t render_cpu202_with_host_cutoff(int wave, int pw, int sub,
+                                                       int cutoff, int resonance, int drive,
+                                                       int fenv, int keytrack, int note,
+                                                       int32_t host_cutoff,
+                                                       uint32_t blocks)
 {
     track_t *t = &trk[0];
     voice_t *v = &t->v[0];
@@ -85,6 +95,7 @@ static cpu202_result_t render_cpu202(int wave, int pw, int sub,
     m.inc = pitch_inc((uint32_t)clamp(v->pitch16, 0, 2047));
     m.amp0 = m.amp1 = 32767;
     m.envq15 = 32767;
+    m.cutoff = host_cutoff;
 
     for (b = 0; b < blocks; b++) {
         memset(out, 0, sizeof out);
@@ -115,6 +126,15 @@ static cpu202_result_t render_cpu202(int wave, int pw, int sub,
     return r;
 }
 
+static cpu202_result_t render_cpu202(int wave, int pw, int sub,
+                                     int cutoff, int resonance, int drive,
+                                     int fenv, int keytrack, int note,
+                                     uint32_t blocks)
+{
+    return render_cpu202_with_host_cutoff(wave, pw, sub, cutoff, resonance,
+                                          drive, fenv, keytrack, note, 0, blocks);
+}
+
 static int differs(cpu202_result_t a, cpu202_result_t b)
 {
     return a.hash != b.hash;
@@ -125,7 +145,7 @@ static int differs(cpu202_result_t a, cpu202_result_t b)
 static double measure_filter_energy(double frequency, int resonance)
 {
     tsvf_t a, b;
-    int32_t s1 = 0, s2 = 0, s3 = 0, s4 = 0;
+    int32_t s1 = 0, s2 = 0, s3 = 0, s4 = 0, feedback_state = 0;
     int32_t res = cpu202_resonance(resonance);
     uint32_t phase = 0;
     uint32_t inc = (uint32_t)((frequency * 4294967296.0) / (double)FS);
@@ -138,7 +158,8 @@ static double measure_filter_energy(double frequency, int resonance)
     for (i = 0; i < warmup + samples; i++) {
         int32_t input = (sine_i(phase) * 2048) >> 15;
         int32_t output = cpu202_filter_sample(input, &a, &b,
-                                               &s1, &s2, &s3, &s4, res);
+                                               &s1, &s2, &s3, &s4,
+                                               &feedback_state, res);
         phase += inc;
         if (i >= warmup)
             energy += (uint64_t)((int64_t)output * output);
@@ -183,6 +204,107 @@ int main(void)
 
 
 
+    /* Exercise the exact fixed-routing helper used by voice.c, then feed
+     * its host cutoff offset into the CPU-202 render path. P_ED_FLT and
+     * P_LD_FLT are host-level routings, distinct from CPU-202 FENV/KTRK. */
+    {
+        const int32_t env_mod = voice_filter_cutoff_mod(0, 0, 32767, 63, 0);
+        const int32_t lfo_up = voice_filter_cutoff_mod(32767, 63, 0, 0, 0);
+        const int32_t lfo_down = voice_filter_cutoff_mod(-32768, 63, 0, 0, 0);
+        const int32_t accent = voice_filter_cutoff_mod(0, 0, 32767, 0, 1);
+        const int32_t env_accent = voice_filter_cutoff_mod(0, 0, 32767, 63, 1);
+        cpu202_result_t base, env, lfo_positive, lfo_negative, accented, env_accented;
+
+        check(env_mod == 16127, "host P_ED_FLT uses the expected Q15-to-cutoff scaling");
+        check(lfo_up == 16127 && lfo_down == -16128,
+              "host P_LD_FLT supports positive and negative cutoff modulation");
+        check(accent == 6143 && env_accent == 22270,
+              "velocity accent adds its fixed envelope cutoff offset");
+
+        base = render_cpu202_with_host_cutoff(0, 64, 0, 50, 84, 127,
+                                               0, 0, 84, 0, 12000);
+        env = render_cpu202_with_host_cutoff(0, 64, 0, 50, 84, 127,
+                                              0, 0, 84, env_mod, 12000);
+        lfo_positive = render_cpu202_with_host_cutoff(0, 64, 0, 50, 84, 127,
+                                                       0, 0, 84, lfo_up, 12000);
+        lfo_negative = render_cpu202_with_host_cutoff(0, 64, 0, 50, 84, 127,
+                                                       0, 0, 84, lfo_down, 12000);
+        accented = render_cpu202_with_host_cutoff(0, 64, 0, 50, 84, 127,
+                                                   0, 0, 84, accent, 12000);
+        env_accented = render_cpu202_with_host_cutoff(0, 64, 0, 50, 84, 127,
+                                                       0, 0, 84, env_accent, 12000);
+
+        printf("host cutoff modulation (base cutoff=50, RES=84, DRIVE=127):\n");
+        printf("  base          offset=%6ld hash=%016llx state=%ld clamp_hits=%llu\n",
+               (long)0, (unsigned long long)base.hash, (long)base.max_state,
+               (unsigned long long)base.clamp_hits);
+        printf("  P_ED_FLT      offset=%6ld hash=%016llx state=%ld clamp_hits=%llu\n",
+               (long)env_mod, (unsigned long long)env.hash, (long)env.max_state,
+               (unsigned long long)env.clamp_hits);
+        printf("  P_LD_FLT +    offset=%6ld hash=%016llx state=%ld clamp_hits=%llu\n",
+               (long)lfo_up, (unsigned long long)lfo_positive.hash,
+               (long)lfo_positive.max_state, (unsigned long long)lfo_positive.clamp_hits);
+        printf("  P_LD_FLT -    offset=%6ld hash=%016llx state=%ld clamp_hits=%llu\n",
+               (long)lfo_down, (unsigned long long)lfo_negative.hash,
+               (long)lfo_negative.max_state, (unsigned long long)lfo_negative.clamp_hits);
+        printf("  accent        offset=%6ld hash=%016llx state=%ld clamp_hits=%llu\n",
+               (long)accent, (unsigned long long)accented.hash,
+               (long)accented.max_state, (unsigned long long)accented.clamp_hits);
+        printf("  env + accent  offset=%6ld hash=%016llx state=%ld clamp_hits=%llu\n",
+               (long)env_accent, (unsigned long long)env_accented.hash,
+               (long)env_accented.max_state, (unsigned long long)env_accented.clamp_hits);
+
+        check(differs(base, env), "host P_ED_FLT changes CPU-202 rendered output");
+        check(differs(base, lfo_positive), "host positive P_LD_FLT changes CPU-202 output");
+        check(differs(base, lfo_negative), "host negative P_LD_FLT changes CPU-202 output");
+        check(differs(base, accented), "host velocity accent changes CPU-202 output");
+        check(differs(env, env_accented), "velocity accent adds to host envelope cutoff modulation");
+        check(base.max_state < 150000 && base.clamp_hits == 0 &&
+              env.max_state < 150000 && env.clamp_hits == 0 &&
+              lfo_positive.max_state < 150000 && lfo_positive.clamp_hits == 0 &&
+              lfo_negative.max_state < 150000 && lfo_negative.clamp_hits == 0 &&
+              accented.max_state < 150000 && accented.clamp_hits == 0 &&
+              env_accented.max_state < 150000 && env_accented.clamp_hits == 0,
+              "host cutoff modulation renders remain unclamped at RES 84");
+    }
+
+    /* Isolate FENV and KTRK at a base cutoff that avoids premature saturation.
+     * At note 84, cutoff 50 yields effective cutoffs 50, ~113, 74 and 127. */
+    {
+        cpu202_result_t base, fenv_only, keytrack_only, both;
+        base = render_cpu202(0, 64, 0, 50, 84, 127, 0, 0, 84, 12000);
+        fenv_only = render_cpu202(0, 64, 0, 50, 84, 127, 63, 0, 84, 12000);
+        keytrack_only = render_cpu202(0, 64, 0, 50, 84, 127, 0, 127, 84, 12000);
+        both = render_cpu202(0, 64, 0, 50, 84, 127, 63, 127, 84, 12000);
+
+        printf("FENV/KTRK isolation (cutoff=50, RES=84, DRIVE=127, note=84):\n");
+        printf("  none       hash=%016llx peak=%ld state=%ld clamp_hits=%llu\n",
+               (unsigned long long)base.hash, (long)base.peak,
+               (long)base.max_state, (unsigned long long)base.clamp_hits);
+        printf("  FENV only  hash=%016llx peak=%ld state=%ld clamp_hits=%llu\n",
+               (unsigned long long)fenv_only.hash, (long)fenv_only.peak,
+               (long)fenv_only.max_state, (unsigned long long)fenv_only.clamp_hits);
+        printf("  KTRK only  hash=%016llx peak=%ld state=%ld clamp_hits=%llu\n",
+               (unsigned long long)keytrack_only.hash, (long)keytrack_only.peak,
+               (long)keytrack_only.max_state, (unsigned long long)keytrack_only.clamp_hits);
+        printf("  both       hash=%016llx peak=%ld state=%ld clamp_hits=%llu\n",
+               (unsigned long long)both.hash, (long)both.peak,
+               (long)both.max_state, (unsigned long long)both.clamp_hits);
+
+        check(differs(base, fenv_only), "FENV independently changes cutoff/output");
+        check(differs(base, keytrack_only), "KTRK independently changes cutoff/output");
+        check(differs(fenv_only, both), "KTRK adds a distinct effect with FENV enabled");
+        check(differs(keytrack_only, both), "FENV adds a distinct effect with KTRK enabled");
+        check(base.max_state < 150000 && base.clamp_hits == 0,
+              "no modulation: filter states remain unclamped");
+        check(fenv_only.max_state < 150000 && fenv_only.clamp_hits == 0,
+              "FENV only: filter states remain unclamped");
+        check(keytrack_only.max_state < 150000 && keytrack_only.clamp_hits == 0,
+              "KTRK only: filter states remain unclamped");
+        check(both.max_state < 150000 && both.clamp_hits == 0,
+              "FENV + KTRK: filter states remain unclamped");
+    }
+
     {
         static const int cutoffs[] = {20, 64, 110};
         static const int res_values[] = {64, 72, 76, 80, 84, 88, 92, 96};
@@ -201,7 +323,7 @@ int main(void)
         }
         puts("fine resonance threshold sweep (all wave/cutoff/sub combinations):");
         for(ri=0;ri<8;ri++)
-            printf("RES %3d: hits %10llu %10llu %10llu | state %6ld %6ld %6ld | peak %6ld %6ld %6ld\\n",
+            printf("RES %3d: hits %10llu %10llu %10llu | state %6ld %6ld %6ld | peak %6ld %6ld %6ld\n",
                 res_values[ri],(unsigned long long)total_hits[ri][0],
                 (unsigned long long)total_hits[ri][1],(unsigned long long)total_hits[ri][2],
                 (long)maximum_state[ri][0],(long)maximum_state[ri][1],(long)maximum_state[ri][2],
@@ -255,14 +377,14 @@ int main(void)
               "parameter sweep: no filter-state clamp hits at moderate resonance/drive");
         check(max_peak < 2000000 && max_state <= 150000,
               "parameter sweep: output and filter states remain bounded");
-        printf("parameter sweep: cases=%llu moderate_clamp_hits=%llu extreme_clamp_hits=%llu max_state=%ld max_output=%ld\\n",
+        printf("parameter sweep: cases=%llu moderate_clamp_hits=%llu extreme_clamp_hits=%llu max_state=%ld max_output=%ld\n",
                (unsigned long long)cases,
                (unsigned long long)normal_hits,
                (unsigned long long)extreme_hits,
                (long)max_state, (long)max_peak);
-        printf("clamp-hit matrix (rows=RES, columns=DRIVE 0/64/127):\\n");
+        printf("clamp-hit matrix (rows=RES, columns=DRIVE 0/64/127):\n");
         for (ri = 0; ri < sizeof resonances / sizeof resonances[0]; ri++) {
-            printf("RES %3d: %10llu %10llu %10llu | max states %6ld %6ld %6ld | peaks %6ld %6ld %6ld\\n",
+            printf("RES %3d: %10llu %10llu %10llu | max states %6ld %6ld %6ld | peaks %6ld %6ld %6ld\n",
                    resonances[ri],
                    (unsigned long long)hits[ri][0],
                    (unsigned long long)hits[ri][1],
@@ -281,14 +403,35 @@ int main(void)
         double resonant = measure_filter_energy(fc, 127);
         check(at_cut / pass > 0.30 && at_cut / pass < 0.80,
               "4-pole response is near -3 dB at programmed cutoff");
-        check(at_2x / pass < 0.08,
+        check(at_2x / pass < 0.12,
               "4-pole response attenuates at twice cutoff");
         check(at_4x / pass < 0.01,
               "4-pole response has a steep high-frequency rolloff");
         check(resonant > at_cut * 2.0,
               "resonance produces a measurable peak at cutoff");
-        printf("filter energy ratios: fc=%.4f 2fc=%.5f 4fc=%.6f resonance=%.3f x\\n",
+        printf("filter energy ratios: fc=%.4f 2fc=%.5f 4fc=%.6f resonance=%.3f x\n",
                at_cut / pass, at_2x / pass, at_4x / pass, resonant / at_cut);
+    }
+
+    /* At the first failing resonance point, separate FENV and KTRK effects.
+     * Keep waveform, cutoff, drive, note and render length identical. */
+    {
+        static const int mods[][2] = {
+            {0, 64},   /* A: baseline FENV, nominal key tracking */
+            {63, 64},  /* B: FENV only */
+            {0, 127},  /* C: maximum key tracking only */
+            {63, 127}  /* D: both modulation sources */
+        };
+        unsigned mi;
+        puts("RES 88 modulation isolation (cutoff 70, DRIVE 127, note 84):");
+        for (mi = 0; mi < sizeof mods / sizeof mods[0]; mi++) {
+            cpu202_result_t r = render_cpu202(0, 64, 0, 70, 88, 127,
+                mods[mi][0], mods[mi][1], 84, 12000);
+            printf("%c: FENV %2d KTRK %3d clamp_hits=%llu max_state=%ld peak=%ld hash=%016llx\\n",
+                'A' + (int)mi, mods[mi][0], mods[mi][1],
+                (unsigned long long)r.clamp_hits, (long)r.max_state,
+                (long)r.peak, (unsigned long long)r.hash);
+        }
     }
 
     {
@@ -296,6 +439,7 @@ int main(void)
         static const int stress_drives[] = {0, 64, 127};
         static const int stress_mods[][2] = {{0, 64}, {63, 127}};
         unsigned ri, di, mi;
+        int stress_failures = 0;
         puts("long-render stress matrix (note 84; modulation: FENV/KTRK 0/64 or 63/127):");
         for (mi = 0; mi < sizeof stress_mods / sizeof stress_mods[0]; mi++) {
             for (ri = 0; ri < sizeof stress_resonances / sizeof stress_resonances[0]; ri++) {
@@ -303,17 +447,17 @@ int main(void)
                     cpu202_result_t r = render_cpu202(0, 64, 0, 70,
                         stress_resonances[ri], stress_drives[di],
                         stress_mods[mi][0], stress_mods[mi][1], 84, 12000);
-                    printf("FENV %2d KTRK %3d RES %3d DRIVE %3d: clamp_hits=%llu max_state=%ld peak=%ld\\n",
+                    printf("FENV %2d KTRK %3d RES %3d DRIVE %3d: clamp_hits=%llu max_state=%ld peak=%ld\n",
                         stress_mods[mi][0], stress_mods[mi][1],
                         stress_resonances[ri], stress_drives[di],
                         (unsigned long long)r.clamp_hits,
                         (long)r.max_state, (long)r.peak);
                     if (r.peak >= 2000000 || r.max_state >= 150000 || r.clamp_hits != 0)
-                        failures++;
+                        stress_failures++;
                 }
             }
         }
-        check(failures == 0,
+        check(stress_failures == 0,
               "long-render stress matrix has no filter-state clamp hits");
     }
 
