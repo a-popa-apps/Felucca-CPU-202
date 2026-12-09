@@ -100,6 +100,81 @@ static double cascade_feedback_sample(double input, double g, double resonance,
     return (1.0 + resonance) * filtered;
 }
 
+typedef struct {
+    int32_t x1;
+    int32_t y1;
+} fixed_onepole_state_t;
+
+static int32_t fixed_onepole_sample(int32_t input, int32_t bq15, int32_t aq15,
+                                    fixed_onepole_state_t *state)
+{
+    int64_t acc = (int64_t)bq15 * (input + state->x1) +
+                  (int64_t)aq15 * state->y1;
+    int32_t output = (int32_t)(acc / 32768);
+    state->x1 = input;
+    state->y1 = output;
+    return output;
+}
+
+static int32_t fixed_cascade_sample(int32_t input, int32_t bq15, int32_t aq15,
+                                    fixed_onepole_state_t state[STAGES])
+{
+    int i;
+    int32_t x = input;
+    for (i = 0; i < STAGES; ++i)
+        x = fixed_onepole_sample(x, bq15, aq15, &state[i]);
+    return x;
+}
+
+static double fixed_cascade_mag(double f, int32_t bq15, int32_t aq15)
+{
+    double w = 2.0 * PI * f;
+    double complex z1 = cexp(-I * w);
+    double b = (double)bq15 / 32768.0;
+    double a = (double)aq15 / 32768.0;
+    double complex h1 = b * (1.0 + z1) / (1.0 - a * z1);
+    return pow(cabs(h1), STAGES);
+}
+
+/* Host-side Q15 feasibility check for the intended FM-1 fixed-point path.
+ * Coefficients are generated from the calibrated floating-point reference;
+ * the sample loop itself uses integer state and 64-bit accumulators only. */
+static void test_fixed_point_cascade(double cutoff_hz)
+{
+    const double sample_rate = 48000.0;
+    double cutoff = cutoff_hz / sample_rate;
+    double g = solve_stage_g(cutoff);
+    int32_t bq15 = (int32_t)lrint((g / (1.0 + g)) * 32768.0);
+    int32_t aq15 = (int32_t)lrint(((1.0 - g) / (1.0 + g)) * 32768.0);
+    double response = fixed_cascade_mag(cutoff, bq15, aq15);
+    fixed_onepole_state_t state[STAGES] = {{0}};
+    uint32_t i;
+    uint64_t input_energy = 0, output_energy = 0;
+    int32_t peak = 0;
+
+    for (i = 0; i < 48000u; ++i) {
+        double phase = 2.0 * PI * cutoff * (double)i;
+        int32_t input = (int32_t)lrint(12000.0 * sin(phase));
+        int32_t output = fixed_cascade_sample(input, bq15, aq15, state);
+        if (i >= 24000u) {
+            input_energy += (uint64_t)((int64_t)input * input);
+            output_energy += (uint64_t)((int64_t)output * output);
+        }
+        if (output > peak) peak = output;
+        if (output < -peak) peak = -output;
+    }
+
+    {
+        double measured = sqrt((double)output_energy / (double)input_energy);
+        printf("  Q15 fc=%6.1fHz b=%5d a=%6d |H(fc)|=%.6f measured=%.6f peak=%ld\n",
+               cutoff_hz, bq15, aq15, response, measured, (long)peak);
+        check(response > 0.695 && response < 0.719,
+              "Q15 coefficient quantisation preserves the -3 dB cutoff");
+        check(measured > 0.66 && measured < 0.76 && peak < 20000,
+              "Q15 four-stage render is stable and matches the reference response");
+    }
+}
+
 static int failures;
 
 static void check(int condition, const char *name)
@@ -201,6 +276,13 @@ int main(void)
     test_cutoff(0.04);
     test_cutoff(0.08);
     test_resonance_feedback();
+
+    puts("\\nQ15 fixed-point feasibility sweep (48 kHz sample rate):");
+    test_fixed_point_cascade(10.0);
+    test_fixed_point_cascade(100.0);
+    test_fixed_point_cascade(1000.0);
+    test_fixed_point_cascade(10000.0);
+    test_fixed_point_cascade(20000.0);
 
     check(cascade_mag(0.02, solve_stage_g(0.04)) >
           cascade_mag(0.02, solve_stage_g(0.01)),
