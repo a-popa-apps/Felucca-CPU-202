@@ -38,6 +38,7 @@ private:
     bool gate = false;
     std::array<float, 4> otaState{};
     float feedbackState = 0.0f;
+    float blockAlpha = 0.1f, blockG = 0.1f;
     float svfIc1 = 0.0f, svfIc2 = 0.0f, svfIc1b = 0.0f, svfIc2b = 0.0f;
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(CPU202LabAudioProcessor)
 };
