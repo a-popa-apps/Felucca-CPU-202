@@ -47,6 +47,18 @@ jobs:
       - name: Run experimental four-stage filter cascade
         run: /tmp/cpu202-ladder-experiment
 
+      - name: Compile opt-in Q15 OTA cascade track_render regression
+        run: |
+          cc -std=c99 -O2 -Wall -Wextra -DCPU202_FILTER_OTA_CASCADE=1 \
+            -ffunction-sections -fdata-sections \
+            -Ifirmware/engines/build \
+            -Wl,--gc-sections \
+            -o /tmp/cpu202-track-render-ota \
+            firmware/tests/cpu202_track_render_host.c -lm
+
+      - name: Run opt-in Q15 OTA cascade track_render regression
+        run: /tmp/cpu202-track-render-ota
+
       - name: Compile dual-core production track_render integration regression
         run: |
           cc -std=c99 -O2 -Wall -Wextra -ffunction-sections -fdata-sections \
