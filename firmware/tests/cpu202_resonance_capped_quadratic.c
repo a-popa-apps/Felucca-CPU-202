@@ -405,6 +405,27 @@ int main(void)
                at_cut / pass, at_2x / pass, at_4x / pass, resonant / at_cut);
     }
 
+    /* At the first failing resonance point, separate FENV and KTRK effects.
+     * Keep waveform, cutoff, drive, note and render length identical. */
+    {
+        static const int mods[][2] = {
+            {0, 64},   /* A: baseline FENV, nominal key tracking */
+            {63, 64},  /* B: FENV only */
+            {0, 127},  /* C: maximum key tracking only */
+            {63, 127}  /* D: both modulation sources */
+        };
+        unsigned mi;
+        puts("RES 88 modulation isolation (cutoff 70, DRIVE 127, note 84):");
+        for (mi = 0; mi < sizeof mods / sizeof mods[0]; mi++) {
+            cpu202_result_t r = render_cpu202(0, 64, 0, 70, 88, 127,
+                mods[mi][0], mods[mi][1], 84, 12000);
+            printf("%c: FENV %2d KTRK %3d clamp_hits=%llu max_state=%ld peak=%ld hash=%016llx\\n",
+                'A' + (int)mi, mods[mi][0], mods[mi][1],
+                (unsigned long long)r.clamp_hits, (long)r.max_state,
+                (long)r.peak, (unsigned long long)r.hash);
+        }
+    }
+
     {
         static const int stress_resonances[] = {64, 72, 76, 80, 84, 88, 92, 96};
         static const int stress_drives[] = {0, 64, 127};
