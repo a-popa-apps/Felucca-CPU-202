@@ -59,6 +59,19 @@ jobs:
       - name: Run opt-in Q15 OTA cascade track_render regression
         run: /tmp/cpu202-track-render-ota
 
+      - name: Compile OTA cascade with production linear resonance mapping
+        run: |
+          cc -std=c99 -O2 -Wall -Wextra -DCPU202_FILTER_OTA_CASCADE=1 \
+            -DCPU202_EXPERIMENT_MAPPING=0 \
+            -ffunction-sections -fdata-sections \
+            -Ifirmware/engines/build \
+            -Wl,--gc-sections \
+            -o /tmp/cpu202-track-render-ota-linear \
+            firmware/tests/cpu202_track_render_host.c -lm
+
+      - name: Run OTA cascade with production linear resonance mapping
+        run: /tmp/cpu202-track-render-ota-linear
+
       - name: Compile dual-core production track_render integration regression
         run: |
           cc -std=c99 -O2 -Wall -Wextra -ffunction-sections -fdata-sections \
