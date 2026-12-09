@@ -103,9 +103,9 @@ void CPU202LabAudioProcessor::resetFilter() {
 
 float CPU202LabAudioProcessor::processFilter(float input, float cutoff, float resonance, bool ota) {
     const float res = juce::jlimit(0.0f, 1.2f, resonance / 127.0f * 1.2f);
+    float x = juce::jlimit(-1.0f, 1.0f, input - feedbackState * res);
     if (ota) {
-        const float alpha = otaAlpha(cutoff, sampleRate);
-        float x = juce::jlimit(-1.0f, 1.0f, input - feedbackState * res);
+        const float alpha = blockAlpha;
         for (auto& state : otaState) {
             const float y = alpha * x + (1.0f - alpha) * state;
             state = juce::jlimit(-1.5f, 1.5f, 2.0f * y - state);
@@ -117,10 +117,9 @@ float CPU202LabAudioProcessor::processFilter(float input, float cutoff, float re
 
     // Trapezoidal state-variable low-pass, cascaded at the two
     // Butterworth Q values used by the firmware's default SVF design.
-    const float g = std::tan(kPi * juce::jlimit(1.0f, (float) sampleRate * 0.45f, cutoff) / (float) sampleRate);
+    const float g = blockG;
     const float k1 = 1.0f / 0.5412f;
     const float k2 = 1.0f / 1.3065f;
-    float x = juce::jlimit(-1.0f, 1.0f, input - svfIc2 * res);
     auto stage = [g](float in, float k, float& ic1, float& ic2) {
         const float a1 = 1.0f / (1.0f + g * (g + k));
         const float v1 = a1 * ic1 + a1 * g * (in - ic2);
@@ -132,6 +131,7 @@ float CPU202LabAudioProcessor::processFilter(float input, float cutoff, float re
     float y = stage(x, k1, svfIc1, svfIc2);
     // Independent second section has its own integrator state.
     y = stage(y, k2, svfIc1b, svfIc2b);
+    feedbackState = y;
     return softClip(y * (1.0f + res));
 }
 
@@ -156,8 +156,8 @@ void CPU202LabAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juc
     const float level = get("level");
     const float mainMix = 1.0f - subMix;
     const float invRate = 1.0f / (float) sampleRate;
-    const float alpha = otaAlpha(cutoff, sampleRate);
-    const float g = std::tan(kPi * juce::jlimit(1.0f, (float) sampleRate * 0.45f, cutoff) / (float) sampleRate);
+    blockAlpha = otaAlpha(cutoff, sampleRate);
+    blockG = std::tan(kPi * juce::jlimit(1.0f, (float) sampleRate * 0.45f, cutoff) / (float) sampleRate);
     juce::MidiBuffer::Iterator it(midi);
     juce::MidiMessage msg;
     int eventPos = 0;
@@ -195,8 +195,6 @@ void CPU202LabAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juc
         for (int c = 0; c < channels; ++c) buffer.setSample(c, i, y);
     }
     midi.clear();
-    (void) alpha;
-    (void) g;
 }
 
 juce::AudioProcessorEditor* CPU202LabAudioProcessor::createEditor() { return new CPU202LabAudioProcessorEditor(*this); }
