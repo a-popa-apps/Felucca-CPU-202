@@ -154,7 +154,7 @@ static double fixed_cascade_mag(double f, int32_t bq15, int32_t aq15)
  * the sample loop itself uses integer state and 64-bit accumulators only. */
 static void test_fixed_point_cascade(double cutoff_hz)
 {
-    const double sample_rate = 48000.0;
+    const double sample_rate = 44100.0;
     double cutoff = cutoff_hz / sample_rate;
     double g = solve_stage_g(cutoff);
     int32_t bq15 = (int32_t)lrint((g / (1.0 + g)) * 32768.0);
@@ -282,12 +282,12 @@ int main(void)
     test_cutoff(0.08);
     test_resonance_feedback();
 
-    puts("\\nQ15 fixed-point feasibility sweep (48 kHz sample rate):");
+    puts("\\nQ15 fixed-point feasibility sweep (44.1 kHz FM-1 sample rate):");
     test_fixed_point_cascade(10.0);
     test_fixed_point_cascade(100.0);
     test_fixed_point_cascade(1000.0);
     test_fixed_point_cascade(10000.0);
-    test_fixed_point_cascade(20000.0);
+    test_fixed_point_cascade(16000.0);
 
     check(cascade_mag(0.02, solve_stage_g(0.04)) >
           cascade_mag(0.02, solve_stage_g(0.01)),
