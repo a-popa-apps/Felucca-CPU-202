@@ -283,7 +283,7 @@ int main(void)
     test_resonance_feedback();
 
     puts("\\nQ15 fixed-point feasibility sweep (44.1 kHz FM-1 sample rate):");
-    test_fixed_point_cascade(10.0);
+    test_fixed_point_cascade(30.0);
     test_fixed_point_cascade(100.0);
     test_fixed_point_cascade(1000.0);
     test_fixed_point_cascade(10000.0);
