@@ -725,7 +725,8 @@ static cpu202_response_t cpu202_measure_response(int cutoff, int resonance)
 static void test_cpu202_ota_table_calibration(void)
 {
     double max_error = 0.0;
-    unsigned i;
+    double max_fractional_error = 0.0;
+    unsigned i, worst_index = 0, worst_fraction = 0;
     for (i = 0; i < 128; ++i) {
         double alpha = (double)CPU202_OTA_ALPHA_Q15[i] / 32768.0;
         double hz = 30.0 * pow(16000.0 / 30.0, (double)i / 127.0);
@@ -738,10 +739,36 @@ static void test_cpu202_ota_table_calibration(void)
         if (error > max_error)
             max_error = error;
     }
-    printf("  OTA coefficient table: 128 cutoffs, max -3 dB error=%.6f\n",
-           max_error);
+    for (i = 0; i < 127; ++i) {
+        unsigned fraction;
+        for (fraction = 0; fraction < 256; ++fraction) {
+            int32_t alpha_q15 = CPU202_OTA_ALPHA_Q15[i];
+            alpha_q15 += ((int32_t)CPU202_OTA_ALPHA_Q15[i + 1] - alpha_q15) *
+                         (int32_t)fraction >> 8;
+            {
+                double alpha = (double)alpha_q15 / 32768.0;
+                double index = (double)i + (double)fraction / 256.0;
+                double hz = 30.0 * pow(16000.0 / 30.0, index / 127.0);
+                double w = 6.2831853071795864769 * hz / FS;
+                double c = 2.0 * alpha - 1.0;
+                double numerator = 2.0 * alpha * cos(w * 0.5);
+                double denominator = sqrt(1.0 + c * c + 2.0 * c * cos(w));
+                double magnitude = pow(numerator / denominator, 4.0);
+                double error = fabs(magnitude - 0.7071067811865476);
+                if (error > max_fractional_error) {
+                    max_fractional_error = error;
+                    worst_index = i;
+                    worst_fraction = fraction;
+                }
+            }
+        }
+    }
+    printf("  OTA table: 128 integer cutoffs max error=%.6f; 32,512 interpolated points max error=%.6f at %u+%u/256\n",
+           max_error, max_fractional_error, worst_index, worst_fraction);
     check(max_error < 0.001,
           "Q15 OTA coefficient table is calibrated across all 128 cutoffs at 44.1 kHz");
+    check(max_fractional_error < 0.004,
+          "linear Q15 coefficient interpolation stays within 0.004 of -3 dB across the cutoff range");
 }
 #endif
 
