@@ -2,6 +2,7 @@
 # function in build/felucca.dis, x4 per nesting level, divides x9. The check allows +10 %.
 # Rewritten by BUDGET_UPDATE=1.
 analog_render 614
+cpu202_render 396
 phase_render 77
 phase_render_f 107
 lofi_render 123
